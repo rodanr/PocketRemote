@@ -116,11 +116,11 @@ const MANROPE: iced::Font = iced::Font::with_name("Manrope");
 
 fn main() -> iced::Result {
     let Some(_lock) = single_instance() else {
-        eprintln!("PocketRemote is already running. Use its menu-bar icon.");
+        eprintln!("Pocket Remote is already running. Use its menu-bar icon.");
         return Ok(());
     };
     iced::daemon(boot, update, view)
-        .title(|_: &App, _| "PocketRemote".to_string())
+        .title(|_: &App, _| "Pocket Remote".to_string())
         .font(include_bytes!("../../../assets/fonts/Manrope_400Regular.ttf").as_slice())
         .font(include_bytes!("../../../assets/fonts/Manrope_500Medium.ttf").as_slice())
         .font(include_bytes!("../../../assets/fonts/Manrope_600SemiBold.ttf").as_slice())
@@ -818,7 +818,7 @@ fn hero(app: &App, p: Pal) -> (String, String, Color) {
         ),
         Phase::Running(_) if app.paired => (
             "Ready".into(),
-            "Open PocketRemote on your phone.".into(),
+            "Open Pocket Remote on your phone.".into(),
             p.ok,
         ),
         Phase::Running(_) => (
@@ -856,7 +856,10 @@ fn view(app: &App, _: window::Id) -> Element<'_, Msg> {
     });
     let header = column![
         row![
-            text("PocketRemote").size(19).font(semibold()).color(p.text),
+            text("Pocket Remote")
+                .size(19)
+                .font(semibold())
+                .color(p.text),
             iced::widget::Space::new().width(Length::Fill),
             status_pill,
         ]
@@ -876,7 +879,7 @@ fn view(app: &App, _: window::Id) -> Element<'_, Msg> {
                     body(p, "2.  Go to Privacy & Security, then Accessibility."),
                     body(
                         p,
-                        "3.  Switch on PocketRemote (or the app you started it from)."
+                        "3.  Switch on Pocket Remote (or the app you started it from)."
                     ),
                 ]
                 .spacing(4),
@@ -893,7 +896,7 @@ fn view(app: &App, _: window::Id) -> Element<'_, Msg> {
         Phase::Failed(m) => card(
             p,
             column![
-                heading(p, "Something stopped PocketRemote"),
+                heading(p, "Something stopped Pocket Remote"),
                 body(p, m.as_str())
             ]
             .spacing(8),
@@ -977,7 +980,7 @@ fn running<'a>(app: &'a App, p: Pal, s: &'a engine::Started) -> Element<'a, Msg>
             p,
             column![
                 heading(p, "Scan with your phone"),
-                body(p, "Open PocketRemote and scan. Same Wi-Fi."),
+                body(p, "Open Pocket Remote and scan. Same Wi-Fi."),
                 // The QR plate is always white so every scanner can read it, in light or dark.
                 container(
                     qr_code(&pairing.qr)

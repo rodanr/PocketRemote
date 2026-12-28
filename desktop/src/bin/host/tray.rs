@@ -55,7 +55,7 @@ impl Tray {
         let pause = MenuItem::new("Pause", true, None);
         let disconnect = MenuItem::new("Disconnect", false, None);
         let pair = MenuItem::new("Pair phone", true, None);
-        let quit = MenuItem::new("Quit PocketRemote", true, None);
+        let quit = MenuItem::new("Quit Pocket Remote", true, None);
         let menu = Menu::new();
         menu.append_items(&[
             &status,
@@ -71,7 +71,7 @@ impl Tray {
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_icon_templated(icon(Look::Waiting))
-            .with_tooltip("PocketRemote")
+            .with_tooltip("Pocket Remote")
             .build()
             .map_err(|e| e.to_string())?;
         Ok(Self {

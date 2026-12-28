@@ -76,7 +76,7 @@ pub fn in_bundle() -> bool {
 }
 
 fn plain(message: &'static str) {
-    let script = format!("display notification \"{message}\" with title \"PocketRemote\"");
+    let script = format!("display notification \"{message}\" with title \"Pocket Remote\"");
     let _ = std::process::Command::new("osascript")
         .args(["-e", &script])
         .status();
@@ -109,7 +109,7 @@ pub fn send(message: &'static str) {
 fn post(message: &'static str) {
     let center = UNUserNotificationCenter::currentNotificationCenter();
     let content = UNMutableNotificationContent::new();
-    content.setTitle(&NSString::from_str("PocketRemote"));
+    content.setTitle(&NSString::from_str("Pocket Remote"));
     content.setBody(&NSString::from_str(message));
     content.setSound(Some(&UNNotificationSound::defaultSound()));
     let id = NSString::from_str("pocketremote.phone-connected");

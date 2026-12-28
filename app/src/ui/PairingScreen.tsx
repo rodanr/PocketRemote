@@ -174,7 +174,7 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
       const offer = parsePairingUri(data);
       handled.current = true;
       if (!offer) {
-        fail("That isn't a PocketRemote code. Scan the code shown on your computer.");
+        fail("That isn't a Pocket Remote code. Scan the code shown on your computer.");
         return;
       }
       tick();
@@ -188,7 +188,7 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
     if (!permission?.granted) {
       const r = await requestPermission();
       if (!r.granted) {
-        setError(r.canAskAgain ? 'PocketRemote needs the camera to read the code on your computer.' : 'Camera access is turned off. Enable it in Settings to scan the code.');
+        setError(r.canAskAgain ? 'Pocket Remote needs the camera to read the code on your computer.' : 'Camera access is turned off. Enable it in Settings to scan the code.');
         setStep('error');
         return;
       }
@@ -226,8 +226,9 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
       <View style={[s.fill, { backgroundColor: c.ground }]}>
         <View style={s.introTop}>
           <Runway />
+          <Text style={[s.brand, { color: c.accent }]}>POCKET REMOTE</Text>
           <Text style={[s.h, { color: c.text }]}>Pair your computer</Text>
-          <Text style={[s.p, { color: c.textMuted }]}>Open PocketRemote on your computer and choose Pair phone. Both devices must be on the same Wi-Fi.</Text>
+          <Text style={[s.p, { color: c.textMuted }]}>Open Pocket Remote on your computer and choose Pair phone. Both devices must be on the same Wi-Fi.</Text>
         </View>
         <View style={s.introBottom}>
           {__DEV__ ? (
@@ -327,6 +328,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center', padding: space.l },
   runway: { alignItems: 'center', gap: space.s, marginBottom: space.l },
+  brand: { fontSize: 12, fontWeight: '600', letterSpacing: 1.6, marginBottom: space.xs },
   h: { textAlign: 'center', fontSize: 22, fontWeight: '600', letterSpacing: -0.3, marginBottom: space.s },
   p: { textAlign: 'center', fontSize: 15, maxWidth: 300, marginBottom: space.l, lineHeight: 22 },
   addrPill: {

@@ -24,7 +24,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>PocketRemote</string>
-  <key>CFBundleDisplayName</key><string>PocketRemote</string>
+  <key>CFBundleDisplayName</key><string>Pocket Remote</string>
   <key>CFBundleIdentifier</key><string>com.pocketremote.host</string>
   <key>CFBundleExecutable</key><string>PocketRemote</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -45,7 +45,7 @@ echo "==> building ${DMG}"
 mkdir -p dist/dmg-root
 cp -R "$APP" dist/dmg-root/
 ln -s /Applications dist/dmg-root/Applications
-hdiutil create -quiet -volname "PocketRemote" -srcfolder dist/dmg-root -ov -format UDZO "$DMG"
+hdiutil create -quiet -volname "Pocket Remote" -srcfolder dist/dmg-root -ov -format UDZO "$DMG"
 rm -rf dist/dmg-root
 
 echo "done: $APP and $DMG"

@@ -69,6 +69,7 @@ export function StatusHeader({ state, hostName, profile, showProfile, onReconnec
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${d.word}. ${hostName}.${connected ? '' : ' Tap to reconnect.'}`}
+        disabled={connected}
         onPress={connected ? undefined : onReconnect}
         style={s.status}
       >
@@ -114,7 +115,7 @@ const cue = StyleSheet.create({
 const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 54 },
   status: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: TARGET },
-  titleCol: { flexShrink: 1, alignItems: 'flex-start', gap: 4 },
+  titleCol: { flexShrink: 1, alignItems: 'flex-start', gap: 3 },
   host: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill },
   pillText: { fontSize: 12, fontWeight: '600', letterSpacing: 0.1 },

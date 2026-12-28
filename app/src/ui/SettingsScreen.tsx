@@ -221,6 +221,7 @@ export function SettingsScreen({ settings, hostName, addr, onChange, onBack, onF
             </Text>
           </Pressable>
         </View>
+        <Text style={[s.brandFoot, { color: c.textMuted }]}>Pocket Remote</Text>
       </ScrollView>
     </View>
   );
@@ -251,4 +252,5 @@ const s = StyleSheet.create({
   addr: { fontSize: 13, fontVariant: ['tabular-nums'] },
   forget: { minHeight: TARGET, borderRadius: radius.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, marginVertical: 4 },
   forgetText: { fontSize: 15, fontWeight: '600' },
+  brandFoot: { fontSize: 12, textAlign: 'center', marginTop: space.l, opacity: 0.7 },
 });
