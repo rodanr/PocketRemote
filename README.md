@@ -1,12 +1,12 @@
 <div align="center">
 
-# PocketRemote
+# Pocket Remote
 
 **Your phone as a remote for your computer.** Trackpad, keyboard, media keys, D-pad and browser keys over your own Wi-Fi.
 Free, no account, no cloud. Every session is end-to-end encrypted and approved on the computer.
 
 [![CI](https://github.com/rodanr/PocketRemote/actions/workflows/ci.yml/badge.svg)](https://github.com/rodanr/PocketRemote/actions/workflows/ci.yml)
-`license: Apache-2.0` · `version: 1.1.0` · `platforms: Android phone, macOS host (Windows/Linux planned)`
+`license: Apache-2.0` · `version: 1.1.1` · `platforms: Android phone, macOS host (Windows/Linux planned)`
 
 <img src="docs/design/screens/phone-03-remote.png" width="260" alt="Remote page" />
 <img src="docs/design/screens/phone-07-browser-page.png" width="260" alt="Browser and slides page" />
@@ -18,7 +18,7 @@ Free, no account, no cloud. Every session is end-to-end encrypted and approved o
 <img src="docs/design/screens/mac-panel-pairing-dark.png" width="250" alt="Pairing QR, dark" />
 <img src="docs/design/screens/mac-panel-overview-light.png" width="250" alt="Mac Control Panel, light" />
 
-<sub>Top: the phone app. Bottom: the Mac Control Panel (follows the system light/dark setting).</sub>
+<sub>Top: the phone app (supports System, Black, and White themes). Bottom: the Mac Control Panel (follows the system light/dark setting).</sub>
 
 </div>
 
@@ -28,7 +28,9 @@ Free, no account, no cloud. Every session is end-to-end encrypted and approved o
 - **Remote page**: Play/Pause, seek, volume, previous/next track, captions, fullscreen, Esc, mute and a D-pad.
 - **Browser and slides page**: back, forward, reload, tab keys, close tab, previous/next slide.
 - **Typing bar**: type a message and send it, or switch on Live typing; Backspace and Enter always act on the computer.
-- **Mac menu-bar app** with a Control Panel: pairing QR, approve with a matching code, pause, disconnect, remove phone, launch at login, and a native macOS notification (with the app icon) when a phone asks to connect.
+- **Appearance**: Modern Graphite (Black), Modern Porcelain (White), and System themes on both the phone app and the Mac Control Panel, with an Electric Indigo accent.
+- **Reliable Wi-Fi sessions**: fast connect/handshake timeouts, one-tap forced reconnect, automatic Mac host recovery after Wi-Fi/IP changes or sleep/wake, and clean Keychain caching.
+- **Mac menu-bar app** with a Control Panel: pairing QR with countdown and cancel, approve with a matching code, pause, disconnect, remove phone, launch at login, and a native macOS notification (with the app icon) when a phone connects.
 
 ## How it works
 

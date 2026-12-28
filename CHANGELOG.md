@@ -4,6 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Releases follow semanti
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-28
+
+### Changed
+- Display name: updated all user-facing app labels, window titles, menu-bar tooltips, macOS notifications, DMG volume name, and Android launcher name to **Pocket Remote** (with a space).
+- UI polish: removed the Android focus highlight box on the connected header title, added a subtle `POCKET REMOTE` onboarding eyebrow and Settings footer, and refined desktop button padding and alignment.
+
+### Fixed
+- CI: updated yanked Linux transitive dependency `field-offset` (`0.3.6` -> `0.3.8`) so `cargo deny --all-features check` passes cleanly across all platforms.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added

@@ -72,3 +72,10 @@ Settings (phone) has Pointer (speed, acceleration, scroll speed, natural scroll)
 
 ## Typeface (2026-11-20)
 Manrope (SIL Open Font License, free), regular 400 / medium 500 / semibold 600, on the phone (`expo-font`, via `app/src/ui/Text.tsx` which maps weights to families because Android ignores `fontWeight` for custom fonts) and on the Mac panel (bundled in `desktop/assets/fonts/` with its license). The Mac app and tray use the logo kit icons (`brand/kit/dist/macos/AppIcon.icns`, `brand/kit/dist/tray/`).
+
+## Addendum (2026-12-28): Modern Graphite & Porcelain + Electric Indigo refresh
+- **Display name:** user-facing labels read **Pocket Remote** (with a space) on both apps, menu-bar tooltips, notifications, and DMG volume name.
+- **Shared palette:** replaced the warm brown/amber palette with calm **Modern Graphite** dark (`#18181B` / `#212126` on Mac, `#121215` / `#19191E` / `#212127` on phone) and **Modern Porcelain** light (`#F5F5F7` / `#FFFFFF`), with **Electric Indigo** (`#5B5FE8` dark, `#4F46E5` light) as the single lead accent.
+- **Phone themes:** supports **System / Black / White** in Settings with grouped cards and dynamic status bar styling.
+- **Mac panel:** transparent macOS title bar (`fullsize_content_view`), native-style white-thumb toggles, compact status pill header, and a Cancel button on the 120 s QR card.
+- **Brand mark:** crisp pure-white `P` with a glowing Electric Indigo pocket light on an obsidian gradient tile; Electric Indigo active menu-bar tray icon.
