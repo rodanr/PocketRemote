@@ -1,4 +1,4 @@
-import { backoffDelay, RemoteConnection, type SocketLike, type ConnState } from '../connection';
+import { backoffDelay, CONNECT_TIMEOUT_MS, RemoteConnection, SILENCE_LIMIT_MS, type SocketLike, type ConnState } from '../connection';
 import { decodeMessage, encodeMessage } from '../decode';
 import { HandshakeState, KK_PATTERN, Transport, generateKeypair } from '../noise';
 import type { ErrorCode, Message } from '../protocol';
@@ -144,10 +144,10 @@ describe('RemoteConnection', () => {
     expect(s.hear(3)).toMatchObject({ type: 'ping' });
   });
 
-  test('a silent network is noticed after 15 s and the connection is retried', () => {
+  test('a silent network is noticed after 10 s and the connection is retried', () => {
     const r = rig();
     const s = r.connectUp();
-    r.advance(20000); // no pong ever arrives
+    r.advance(10000); // two missed 5 s ping intervals, no pong ever arrives
     expect(s.closed).toBe(true);
     expect(r.conn.getState()).toMatchObject({ phase: 'waiting', reason: 'lost' });
     r.advance(300);
@@ -302,5 +302,65 @@ describe('RemoteConnection', () => {
     expect(r.sockets.length).toBe(2);
     old.deliver(new Uint8Array(10));
     expect(r.conn.getState().phase).toBe('connecting');
+  });
+
+  test('a hung connect times out and retries automatically', () => {
+    const r = rig();
+    r.conn.start();
+    const first = r.sockets[0];
+    expect(r.conn.getState().phase).toBe('connecting');
+    r.advance(CONNECT_TIMEOUT_MS - 1);
+    expect(first.closed).toBe(false);
+    r.advance(2);
+    expect(first.closed).toBe(true);
+    expect(r.conn.getState()).toMatchObject({ phase: 'waiting', reason: 'unreachable', attempt: 1 });
+    r.advance(250);
+    expect(r.sockets.length).toBe(2);
+    expect(r.conn.getState().phase).toBe('connecting');
+  });
+
+  test('a stalled handshake times out and does not stay stuck connecting', () => {
+    const r = rig();
+    r.conn.start();
+    const first = r.sockets[0];
+    first.open(); // TCP opened, Noise reply never arrives
+    r.advance(CONNECT_TIMEOUT_MS + 1);
+    expect(first.closed).toBe(true);
+    expect(r.conn.getState().phase).toBe('waiting');
+  });
+
+  test('forced reconnect aborts a stuck connecting socket immediately', () => {
+    const r = rig();
+    r.conn.start();
+    const first = r.sockets[0];
+    r.conn.reconnectNow(false);
+    expect(r.sockets.length).toBe(1);
+    r.conn.reconnectNow(true);
+    expect(first.closed).toBe(true);
+    expect(r.sockets.length).toBe(2);
+    expect(r.conn.getState().phase).toBe('connecting');
+  });
+
+  test('non-forced reconnectNow does not retry a revoked pairing', () => {
+    const r = rig();
+    const s = r.connectUp();
+    s.say({ type: 'error', code: 'revoked' });
+    s.drop();
+    r.conn.reconnectNow(false);
+    expect(r.sockets.length).toBe(1);
+    expect(r.conn.getState()).toMatchObject({ phase: 'stopped', reason: 'revoked' });
+  });
+
+  test('send detects a closed underlying socket immediately', () => {
+    const r = rig();
+    const s = r.connectUp();
+    (s as { readyState?: number }).readyState = 3; // CLOSED
+    expect(r.conn.send({ type: 'key', key: 'up' })).toBe(false);
+    expect(s.closed).toBe(true);
+    expect(r.conn.getState()).toMatchObject({ phase: 'waiting', reason: 'lost' });
+  });
+
+  test('silence limit is 10 seconds', () => {
+    expect(SILENCE_LIMIT_MS).toBe(10000);
   });
 });

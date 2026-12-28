@@ -1,9 +1,9 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { Text } from './Text';
-import { color, radius, TARGET } from '../theme';
+import { radius, TARGET, useTheme } from '../theme';
 import { tick } from './haptics';
+import { Text } from './Text';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -16,11 +16,11 @@ export interface KeyProps {
   text?: string;
   textSize?: number;
   onPress: () => void;
-  /** The one lead action on the screen: amber. */
+  /** The one lead action on the screen: Electric Indigo. */
   lead?: boolean;
   /** Repeat while held (volume). */
   repeat?: boolean;
-  /** Filled but red-tinted, so a key that cannot be undone is easy to tell apart (Close tab). */
+  /** Red-tinted edge so a destructive action is easy to tell apart (Close tab). */
   danger?: boolean;
   flex?: number;
   height?: number;
@@ -30,11 +30,8 @@ export interface KeyProps {
 const REPEAT_DELAY = 350;
 const REPEAT_EVERY = 110;
 
-/**
- * One key style everywhere: a filled 16 dp rounded rectangle with a faint rim, and a soft spring
- * when pressed. Only the lead key is amber; a danger key gets a red tint.
- */
 export function Key({ label, icon, iconSize = 24, text, textSize = 15, onPress, lead, repeat, danger, flex = 1, height = 48, style }: KeyProps) {
+  const c = useTheme();
   const timer = useRef<ReturnType<typeof setTimeout> | ReturnType<typeof setInterval> | null>(null);
   const [pressed, setPressed] = useState(false);
   const [scale] = useState(() => new Animated.Value(1));
@@ -55,8 +52,19 @@ export function Key({ label, icon, iconSize = 24, text, textSize = 15, onPress, 
   const spring = (to: number, speed: number, bounciness: number) =>
     Animated.spring(scale, { toValue: to, speed, bounciness, useNativeDriver: true }).start();
 
-  const face = danger ? (pressed ? s.dangerPressed : s.danger) : lead ? (pressed ? s.leadPressed : s.lead) : pressed ? s.pressed : s.normal;
-  const ink = lead ? color.onAmber : danger ? color.danger : color.text;
+  const bg = danger
+    ? pressed
+      ? c.dangerSoft
+      : c.surface
+    : lead
+      ? pressed
+        ? c.accentPressed
+        : c.accent
+      : pressed
+        ? c.surfacePressed
+        : c.surface;
+  const borderColor = danger ? c.dangerBorder : lead ? c.accentBorder : c.rim;
+  const ink = lead ? c.onAccent : danger ? c.danger : c.text;
 
   return (
     <Pressable
@@ -80,7 +88,7 @@ export function Key({ label, icon, iconSize = 24, text, textSize = 15, onPress, 
       }}
       style={[{ flex, minHeight: Math.max(height, TARGET) }, style]}
     >
-      <Animated.View style={[s.face, face, { transform: [{ scale }] }]}>
+      <Animated.View style={[s.face, { backgroundColor: bg, borderColor, transform: [{ scale }] }]}>
         {icon ? <MaterialCommunityIcons name={icon} size={iconSize} color={ink} /> : null}
         {text ? (
           <Text style={[s.text, { fontSize: textSize, color: ink }]} numberOfLines={2}>
@@ -93,12 +101,6 @@ export function Key({ label, icon, iconSize = 24, text, textSize = 15, onPress, 
 }
 
 const s = StyleSheet.create({
-  face: { flex: 1, borderRadius: radius.m, borderWidth: 1, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6, paddingHorizontal: 6 },
-  normal: { backgroundColor: color.surface, borderColor: color.rim },
-  pressed: { backgroundColor: color.surfacePressed, borderColor: color.rim },
-  lead: { backgroundColor: color.amber, borderColor: '#c98a2e' },
-  leadPressed: { backgroundColor: '#e89f3e', borderColor: '#c98a2e' },
-  danger: { backgroundColor: color.surface, borderColor: 'rgba(255,122,106,0.6)' },
-  dangerPressed: { backgroundColor: 'rgba(255,122,106,0.16)', borderColor: 'rgba(255,122,106,0.6)' },
+  face: { flex: 1, borderRadius: radius.m, borderWidth: 1, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6, paddingHorizontal: 10 },
   text: { fontWeight: '500', letterSpacing: 0.1, flexShrink: 1, textAlign: 'center' },
 });

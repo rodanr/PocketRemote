@@ -2,29 +2,29 @@
   "expo": {
     "name": "PocketRemote",
     "slug": "pocketremote",
-    "version": "1.0.5",
+    "version": "1.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#141210",
+        "backgroundColor": "#09090B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.pocketremote.app",
-      "versionCode": 6
+      "versionCode": 7
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "scheme": "pocketremote",
-    "backgroundColor": "#141210",
+    "backgroundColor": "#09090B",
     "plugins": [
       "expo-secure-store",
       "expo-font",

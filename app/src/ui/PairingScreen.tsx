@@ -1,32 +1,43 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing, Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { Text } from './Text';
 import type { Keypair } from '../noise';
 import { secureRng } from '../rng';
 import { PairingClient, parsePairingUri, type PairingEvent, type PairingOffer } from '../session';
 import { savePairing, type Pairing } from '../storage';
-import { color, font, radius, space, TARGET, type as t } from '../theme';
+import { font, radius, space, TARGET, useTheme } from '../theme';
 import { press, tick } from './haptics';
+import { Text } from './Text';
 
 type Step = 'intro' | 'scan' | 'working' | 'code' | 'error';
 
-const PAIRING_TIMEOUT_MS = 130_000; // the host's window is 120 s
+const PAIR_CONNECT_TIMEOUT_MS = 6_000; // TCP + Noise XXpsk3 handshake
+const PAIR_APPROVAL_TIMEOUT_MS = 65_000; // host approval window is 60 s (+ 5 s grace)
+const PAIR_APPROVAL_BAR_MS = 60_000;
 
-const RING = 288;
-const RING_DOTS = 14;
+const RING = 280;
+const RING_DOTS = 16;
 
-/** A ring of amber lights framing the pairing code (the computer's QR gets the same frame). */
 function Ring({ children }: { children: React.ReactNode }) {
+  const c = useTheme();
   return (
     <View style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}>
       {Array.from({ length: RING_DOTS }, (_, i) => {
         const a = (i / RING_DOTS) * Math.PI * 2 - Math.PI / 2;
-        const r = RING / 2 - 6;
+        const r = RING / 2 - 8;
         return (
           <View
             key={i}
-            style={{ position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: color.amber, opacity: 0.75, left: RING / 2 + r * Math.cos(a) - 3, top: RING / 2 + r * Math.sin(a) - 3 }}
+            style={{
+              position: 'absolute',
+              width: 5,
+              height: 5,
+              borderRadius: 2.5,
+              backgroundColor: c.accent,
+              opacity: 0.7,
+              left: RING / 2 + r * Math.cos(a) - 2.5,
+              top: RING / 2 + r * Math.sin(a) - 2.5,
+            }}
           />
         );
       })}
@@ -35,19 +46,29 @@ function Ring({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The aisle-light runway as an empty-state graphic: a dim column of lights leading to one lit point. */
 function Runway() {
-  const dots = [10, 14, 20, 28, 38];
+  const c = useTheme();
+  const dots = [8, 12, 18, 26, 36];
   return (
     <View style={s.runway} accessible={false}>
       {dots.map((d, i) => (
-        <View key={i} style={{ width: d, height: d, borderRadius: d / 2, backgroundColor: color.amber, opacity: 0.25 + i * 0.1 }} />
+        <View
+          key={i}
+          style={{
+            width: d,
+            height: d,
+            borderRadius: d / 2,
+            backgroundColor: c.accent,
+            opacity: 0.18 + i * 0.18,
+          }}
+        />
       ))}
     </View>
   );
 }
 
 export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (p: Pairing) => void }) {
+  const c = useTheme();
   const [step, setStep] = useState<Step>('intro');
   const [code, setCode] = useState('');
   const [addr, setAddr] = useState('');
@@ -98,7 +119,13 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
     (offer: PairingOffer) => {
       setAddr(offer.addr);
       setStep('working');
-      const ws = new WebSocket(`ws://${offer.addr}/ws`);
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(`ws://${offer.addr}/ws`);
+      } catch {
+        fail("Couldn't connect to your computer. Check that both devices are on the same Wi-Fi.");
+        return;
+      }
       ws.binaryType = 'arraybuffer';
       socket.current = ws;
       const client: PairingClient = new PairingClient({
@@ -108,11 +135,16 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
         send: (f) => ws.send(f),
         onEvent: (e: PairingEvent) => {
           if (e.kind === 'code') {
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = setTimeout(
+              () => fail('Approval timed out. Start pairing again on your computer.'),
+              PAIR_APPROVAL_TIMEOUT_MS,
+            );
             press();
             setCode(e.code);
             setStep('code');
             countdown.setValue(1);
-            Animated.timing(countdown, { toValue: 0, duration: 120_000, easing: Easing.linear, useNativeDriver: true }).start();
+            Animated.timing(countdown, { toValue: 0, duration: PAIR_APPROVAL_BAR_MS, easing: Easing.linear, useNativeDriver: true }).start();
           } else if (e.kind === 'paired') {
             const pairing: Pairing = { addr: offer.addr, hostKey: e.hostKey, hostId: offer.hostId, hostName: e.hostName };
             void savePairing(pairing).then(() => {
@@ -128,7 +160,10 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
       ws.onmessage = (ev) => client.receive(new Uint8Array(ev.data as ArrayBuffer));
       ws.onclose = () => client.remoteClosed();
       ws.onerror = () => undefined;
-      timer.current = setTimeout(() => fail('That took too long. Start pairing again on your computer.'), PAIRING_TIMEOUT_MS);
+      timer.current = setTimeout(
+        () => fail("Couldn't reach your computer. Make sure both devices are on the same Wi-Fi and try again."),
+        PAIR_CONNECT_TIMEOUT_MS,
+      );
     },
     [phone, onPaired, cleanup, fail, countdown],
   );
@@ -163,7 +198,7 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
 
   if (step === 'scan') {
     return (
-      <View style={s.fill}>
+      <View style={[s.fill, { backgroundColor: '#09090B' }]}>
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
@@ -172,14 +207,14 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
         />
         <View style={s.scrim} pointerEvents="none" />
         <View style={s.frame} pointerEvents="none">
-          {[s.cTL, s.cTR, s.cBL, s.cBR].map((c, i) => (
-            <View key={i} style={[s.corner, c]} />
+          {[s.cTL, s.cTR, s.cBL, s.cBR].map((cornerStyle, i) => (
+            <View key={i} style={[s.corner, cornerStyle, { borderColor: c.accent }]} />
           ))}
         </View>
         <View style={s.scanBottom}>
-          <Text style={[t.body, { textAlign: 'center' }]}>Point at the code on your computer</Text>
-          <Pressable accessibilityRole="button" onPress={() => setStep('intro')} style={s.ghost}>
-            <Text style={t.body}>Cancel</Text>
+          <Text style={[s.scanLabel, { color: '#FAFAFA' }]}>Point at the QR code on your computer</Text>
+          <Pressable accessibilityRole="button" onPress={() => setStep('intro')} style={s.scanCancel}>
+            <Text style={[s.scanCancelText, { color: '#FAFAFA' }]}>Cancel</Text>
           </Pressable>
         </View>
       </View>
@@ -188,31 +223,34 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
 
   if (step === 'intro') {
     return (
-      <View style={s.fill}>
+      <View style={[s.fill, { backgroundColor: c.ground }]}>
         <View style={s.introTop}>
           <Runway />
-          <Text style={[t.title, s.h]}>Scan the code on your computer</Text>
-          <Text style={[t.body, s.p]}>Open PocketRemote on your computer and choose Pair phone. Both on the same Wi-Fi.</Text>
+          <Text style={[s.h, { color: c.text }]}>Pair your computer</Text>
+          <Text style={[s.p, { color: c.textMuted }]}>Open PocketRemote on your computer and choose Pair phone. Both devices must be on the same Wi-Fi.</Text>
         </View>
         <View style={s.introBottom}>
           {__DEV__ ? (
-            // Development only (not in release builds): paste the pairing link, for emulators without a camera.
             <TextInput
               accessibilityLabel="Paste pairing link (development only)"
               placeholder="dev: paste pocketremote:// link"
-              placeholderTextColor={color.textMuted}
+              placeholderTextColor={c.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
-              cursorColor={color.amber}
-              style={s.dev}
+              cursorColor={c.accent}
+              style={[s.dev, { borderColor: c.rim, backgroundColor: c.surface, color: c.text }]}
               onSubmitEditing={(e) => {
                 handled.current = false;
                 onScan(e.nativeEvent.text.trim());
               }}
             />
           ) : null}
-          <Pressable accessibilityRole="button" onPress={startScan} style={s.primaryWide}>
-            <Text style={s.primaryText}>Scan code</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={startScan}
+            style={({ pressed }) => [s.primaryWide, { backgroundColor: pressed ? c.accentPressed : c.accent }]}
+          >
+            <Text style={[s.primaryText, { color: c.onAccent }]}>Scan QR code</Text>
           </Pressable>
         </View>
       </View>
@@ -220,40 +258,49 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
   }
 
   return (
-    <View style={s.fill}>
+    <View style={[s.fill, { backgroundColor: c.ground }]}>
       <View style={[s.fill, s.center]}>
         {step === 'working' && (
           <>
             <Runway />
-            <Text style={[t.title, s.h]}>Connecting to your computer…</Text>
+            <Text style={[s.h, { color: c.text }]}>Connecting to your computer…</Text>
+            <Text style={[s.addrPill, { color: c.textMuted, backgroundColor: c.surface, borderColor: c.rim }]}>{addr}</Text>
           </>
         )}
         {step === 'code' && (
           <>
-            <Text style={[t.body, { color: color.textMuted, marginBottom: space.m }]}>Pairing with {addr}</Text>
+            <Text style={[s.addrPill, { color: c.textMuted, backgroundColor: c.surface, borderColor: c.rim, marginBottom: space.m }]}>
+              Pairing with {addr}
+            </Text>
             <Ring>
-              <Text style={s.code} accessibilityLabel={`Code ${code.split('').join(' ')}`}>
+              <Text style={[s.code, { color: c.accent }]} accessibilityLabel={`Code ${code.split('').join(' ')}`}>
                 {code.slice(0, 3)} {code.slice(3)}
               </Text>
             </Ring>
-            <Text style={[t.body, s.p, { marginTop: space.l }]}>Approve on your computer. Check that the code matches the one shown there.</Text>
-            <View style={s.track} accessible={false}>
-              <Animated.View style={[s.trackFill, { transform: [{ scaleX: countdown }] }]} />
+            <Text style={[s.p, { color: c.textMuted, marginTop: space.l }]}>
+              Approve on your computer. Check that the code matches the one shown there.
+            </Text>
+            <View style={[s.track, { backgroundColor: c.surface }]} accessible={false}>
+              <Animated.View style={[s.trackFill, { backgroundColor: c.accent, transform: [{ scaleX: countdown }] }]} />
             </View>
           </>
         )}
         {step === 'error' && (
           <>
-            <Text style={[t.title, s.h]}>Couldn&apos;t pair</Text>
-            <Text style={[t.body, s.p]} accessibilityLiveRegion="polite">
+            <Text style={[s.h, { color: c.text }]}>Couldn&apos;t pair</Text>
+            <Text style={[s.p, { color: c.textMuted }]} accessibilityLiveRegion="polite">
               {error}
             </Text>
-            <Pressable accessibilityRole="button" onPress={startScan} style={s.primary}>
-              <Text style={s.primaryText}>Try again</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={startScan}
+              style={({ pressed }) => [s.primary, { backgroundColor: pressed ? c.accentPressed : c.accent }]}
+            >
+              <Text style={[s.primaryText, { color: c.onAccent }]}>Try again</Text>
             </Pressable>
             {permission && !permission.granted && !permission.canAskAgain ? (
               <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()} style={s.ghost}>
-                <Text style={t.body}>Open Settings</Text>
+                <Text style={[s.ghostText, { color: c.textMuted }]}>Open Settings</Text>
               </Pressable>
             ) : null}
           </>
@@ -268,7 +315,7 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
           }}
           style={s.cancel}
         >
-          <Text style={[t.body, { color: color.textMuted }]}>Cancel</Text>
+          <Text style={[s.ghostText, { color: c.textMuted }]}>Cancel</Text>
         </Pressable>
       ) : null}
     </View>
@@ -277,28 +324,51 @@ export function PairingScreen({ phone, onPaired }: { phone: Keypair; onPaired: (
 
 const FRAME = 240;
 const s = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: color.ground },
+  fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center', padding: space.l },
   runway: { alignItems: 'center', gap: space.s, marginBottom: space.l },
-  h: { textAlign: 'center', fontSize: 22, marginBottom: space.s },
-  p: { textAlign: 'center', color: color.textMuted, maxWidth: 300, marginBottom: space.l, lineHeight: 22 },
-  code: { fontSize: 57, fontWeight: '400', letterSpacing: 6, color: color.amber, fontVariant: ['tabular-nums'] },
-  track: { width: 200, height: 2, borderRadius: 1, backgroundColor: color.surface, overflow: 'hidden', marginTop: space.s },
-  trackFill: { height: 2, backgroundColor: color.amber, transformOrigin: 'left' },
+  h: { textAlign: 'center', fontSize: 22, fontWeight: '600', letterSpacing: -0.3, marginBottom: space.s },
+  p: { textAlign: 'center', fontSize: 15, maxWidth: 300, marginBottom: space.l, lineHeight: 22 },
+  addrPill: {
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  code: { fontSize: 52, fontWeight: '600', letterSpacing: 6, fontVariant: ['tabular-nums'] },
+  track: { width: 200, height: 3, borderRadius: 2, overflow: 'hidden', marginTop: space.s },
+  trackFill: { height: 3, transformOrigin: 'left' },
   cancel: { minHeight: TARGET, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: space.l, marginBottom: space.l },
   introTop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.l },
   introBottom: { paddingHorizontal: space.m, paddingBottom: space.l + 8, gap: space.s },
-  primaryWide: { minHeight: 56, borderRadius: radius.pill, backgroundColor: color.amber, alignItems: 'center', justifyContent: 'center' },
-  primary: { minHeight: 52, minWidth: 200, borderRadius: radius.pill, backgroundColor: color.amber, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.l },
-  primaryText: { color: color.onAmber, fontSize: 16, fontWeight: '500' },
-  dev: { height: TARGET, fontFamily: font.regular, borderRadius: radius.pill, borderWidth: 1, borderColor: color.outline, paddingHorizontal: space.m, color: color.text },
+  primaryWide: { minHeight: 54, borderRadius: radius.m, alignItems: 'center', justifyContent: 'center' },
+  primary: { minHeight: 50, minWidth: 200, borderRadius: radius.m, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.l },
+  primaryText: { fontSize: 16, fontWeight: '600', letterSpacing: 0.2 },
+  dev: { height: TARGET, fontFamily: font.regular, borderRadius: radius.m, borderWidth: 1, paddingHorizontal: space.m },
   ghost: { minHeight: TARGET, minWidth: 120, alignItems: 'center', justifyContent: 'center', marginTop: space.s },
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(7,7,10,0.35)' },
+  ghostText: { fontSize: 15, fontWeight: '500' },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(9,9,11,0.42)' },
   frame: { position: 'absolute', left: '50%', top: '38%', width: FRAME, height: FRAME, marginLeft: -FRAME / 2, marginTop: -FRAME / 2 },
-  corner: { position: 'absolute', width: 28, height: 28, borderColor: color.amber },
+  corner: { position: 'absolute', width: 28, height: 28 },
   cTL: { left: 0, top: 0, borderLeftWidth: 4, borderTopWidth: 4, borderTopLeftRadius: 12 },
   cTR: { right: 0, top: 0, borderRightWidth: 4, borderTopWidth: 4, borderTopRightRadius: 12 },
   cBL: { left: 0, bottom: 0, borderLeftWidth: 4, borderBottomWidth: 4, borderBottomLeftRadius: 12 },
   cBR: { right: 0, bottom: 0, borderRightWidth: 4, borderBottomWidth: 4, borderBottomRightRadius: 12 },
-  scanBottom: { position: 'absolute', left: 0, right: 0, bottom: 48, alignItems: 'center', gap: space.s },
+  scanBottom: { position: 'absolute', left: 0, right: 0, bottom: 48, alignItems: 'center', gap: space.m },
+  scanLabel: { fontSize: 15, fontWeight: '500', textAlign: 'center' },
+  scanCancel: {
+    minHeight: TARGET,
+    minWidth: 120,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(9,9,11,0.65)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.l,
+  },
+  scanCancelText: { fontSize: 15, fontWeight: '500' },
 });

@@ -4,6 +4,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Releases follow semanti
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+### Added
+- Phone: full **System / Black / White** appearance switcher in Settings, with matching Modern Graphite dark and Modern Porcelain light palettes and an Electric Indigo accent.
+- Mac: automatic recovery when Wi-Fi connects after boot or when the computer's LAN IP changes after sleep/wake, reusing a single Keychain cache across restarts.
+- Mac: Cancel button on the pairing QR screen, and seamless transparent macOS title bar integration.
+
+### Changed
+- Redesigned both the mobile app and Mac Control Panel with calmer Modern Graphite & Porcelain surfaces, refined status pills, grouped settings cards, and native-style toggle switches.
+- Redesigned the PocketRemote app icon (macOS and Android) and active menu-bar tray icon with a pure-white mark and Electric Indigo pocket light on an obsidian tile.
+
+### Fixed
+- Phone: added a 4.5 s connect/handshake timeout and forced-reconnect support so hung Wi-Fi sockets or stalled handshakes never freeze the app on "Connecting…".
+- Phone: faster silent-drop detection (10 s) and immediate recovery when the underlying WebSocket closes; fixed cold-start `AppState` race and split pairing connect (6 s) vs. approval (60 s) timeouts.
+- Phone: preserve typed text if Send fails while disconnected, cap Live-mode backspace bursts, and show a recovery screen if secure storage fails on boot.
+- Mac: added `Server::shutdown()` so port 9876 is released cleanly before rebinding, made `Executor::release_all()` non-blocking on Tokio, offloaded ARP/route lookup to `spawn_blocking`, fixed the QR countdown bar to use the full 120 s window, and reset remove confirmation on panel close.
+
 ## [1.0.5] - 2026-11-26
 
 ### Changed

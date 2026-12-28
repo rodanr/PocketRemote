@@ -24,8 +24,7 @@ fn debug(what: &str) {
 }
 
 /// Reads each secret from the OS key store once and then serves it from memory (zeroized on drop).
-/// Without this the server would read the Keychain on every phone connection attempt, and a phone
-/// that retries every few seconds would make macOS ask for permission over and over.
+/// Shared via `Arc` across server restarts so Wi-Fi/IP changes never re-prompt macOS Keychain.
 struct CachedStore {
     inner: Box<dyn SecretStore>,
     cache: std::sync::Mutex<std::collections::HashMap<String, Option<Zeroizing<Vec<u8>>>>>,
@@ -40,7 +39,32 @@ impl CachedStore {
     }
 }
 
+/// Cloneable handle to a single [`CachedStore`] so restarted servers share the same key cache.
+#[derive(Clone)]
+struct SharedStore(Arc<std::sync::Mutex<CachedStore>>);
+
 type StoreResult<T> = Result<T, pocketremote::keystore::KeystoreError>;
+
+impl SecretStore for SharedStore {
+    fn get(&self, name: &str) -> StoreResult<Option<Zeroizing<Vec<u8>>>> {
+        self.0
+            .lock()
+            .map_err(|_| pocketremote::keystore::KeystoreError::Failed)?
+            .get(name)
+    }
+    fn set(&self, name: &str, value: &[u8]) -> StoreResult<()> {
+        self.0
+            .lock()
+            .map_err(|_| pocketremote::keystore::KeystoreError::Failed)?
+            .set(name, value)
+    }
+    fn delete(&self, name: &str) -> StoreResult<()> {
+        self.0
+            .lock()
+            .map_err(|_| pocketremote::keystore::KeystoreError::Failed)?
+            .delete(name)
+    }
+}
 
 impl SecretStore for CachedStore {
     fn get(&self, name: &str) -> StoreResult<Option<Zeroizing<Vec<u8>>>> {
@@ -189,28 +213,37 @@ type Started3 = (
     mpsc::UnboundedReceiver<()>,
 );
 
-async fn start() -> Result<Started3, StartError> {
+fn open_store() -> Result<SharedStore, String> {
+    let store: Box<dyn SecretStore> = if std::env::var_os("POCKETREMOTE_FILE_KEYS").is_some() {
+        let dir = paths::config_dir().map(|d| d.join("keys"));
+        dir.and_then(|d| FileStore::new(d).ok())
+            .map(|s| Box::new(s) as Box<dyn SecretStore>)
+            .ok_or_else(|| "Could not open the key file store.".to_owned())?
+    } else {
+        open_default_store().map_err(|_| "Could not open the system keychain.".to_owned())?
+    };
+    Ok(SharedStore(Arc::new(std::sync::Mutex::new(
+        CachedStore::new(store),
+    ))))
+}
+
+async fn start(store: SharedStore) -> Result<Started3, StartError> {
     debug("starting the server");
     let Some(ip) = net::default_route_ip().filter(|ip| net::ip_allowed(*ip)) else {
         return Err(StartError::Failed(
             "No private network found. Connect to your home Wi-Fi.".into(),
         ));
     };
-    let store: Box<dyn SecretStore> = if std::env::var_os("POCKETREMOTE_FILE_KEYS").is_some() {
-        let dir = paths::config_dir().map(|d| d.join("keys"));
-        dir.and_then(|d| FileStore::new(d).ok())
-            .map(|s| Box::new(s) as Box<dyn SecretStore>)
-            .ok_or_else(|| StartError::Failed("Could not open the key file store.".into()))?
-    } else {
-        open_default_store()
-            .map_err(|_| StartError::Failed("Could not open the system keychain.".into()))?
-    };
 
     let trust_path = paths::config_dir().map(|d| d.join("trusted-networks.txt"));
     let trust = trust_path
         .as_deref()
         .map_or_else(TrustStore::in_memory, TrustStore::load);
-    let network = NetworkId::of(ip);
+    // NetworkId::of invokes /sbin/route and /usr/sbin/arp with short retries: keep off Tokio worker threads.
+    let network = tokio::task::spawn_blocking(move || NetworkId::of(ip))
+        .await
+        .ok()
+        .flatten();
     let untrusted = match &network {
         Some(id) if trust.is_trusted(id) => None,
         Some(id) => Some(id.clone()),
@@ -229,7 +262,7 @@ async fn start() -> Result<Started3, StartError> {
     let (tx, rx) = mpsc::unbounded_channel();
     let server = Server::start(
         cfg,
-        Keystore::new(Box::new(CachedStore::new(store))),
+        Keystore::new(Box::new(store)),
         executor,
         tx,
         untrusted.is_some(),
@@ -250,29 +283,61 @@ async fn start() -> Result<Started3, StartError> {
     ))
 }
 
-/// Long-lived worker: start (retrying while a permission is missing), then forward server events.
+/// Long-lived worker: start (retrying while permission or Wi-Fi is missing), forward server events,
+/// and automatically restart/rebind when the LAN IP changes (e.g. Wi-Fi switch or wake from sleep).
 pub fn worker() -> impl Stream<Item = Engine> {
     stream::channel(64, async |mut out| {
+        let mut shared_store: Option<SharedStore> = None;
         loop {
-            match start().await {
+            let store = match &shared_store {
+                Some(s) => s.clone(),
+                None => match open_store() {
+                    Ok(s) => {
+                        shared_store = Some(s.clone());
+                        s
+                    }
+                    Err(m) => {
+                        let _ = out.send(Engine::Failed(m)).await;
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        continue;
+                    }
+                },
+            };
+            match start(store).await {
                 Ok((started, mut rx, mut wake)) => {
+                    let bound_ip = started.addr.ip();
+                    let server = started.server.clone();
                     let _ = out.send(Engine::Started(started)).await;
+                    let mut net_check = tokio::time::interval(Duration::from_secs(3));
+                    net_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                    // Skip the immediate first tick.
+                    net_check.tick().await;
                     loop {
                         tokio::select! {
                             ev = rx.recv() => {
-                                let Some(ev) = ev else { return };
+                                let Some(ev) = ev else { break };
                                 if out.send(Engine::Event(ev)).await.is_err() {
+                                    server.shutdown().await;
                                     return;
                                 }
                             }
                             w = wake.recv() => {
                                 if w.is_none() {
-                                    return;
+                                    break;
                                 }
                                 // Many commands may have queued: one wake-up runs them all.
                                 while wake.try_recv().is_ok() {}
                                 if out.send(Engine::InputReady).await.is_err() {
+                                    server.shutdown().await;
                                     return;
+                                }
+                            }
+                            _ = net_check.tick() => {
+                                let current = net::default_route_ip().filter(|ip| net::ip_allowed(*ip));
+                                if current != Some(bound_ip) {
+                                    debug("network interface changed; restarting server");
+                                    server.shutdown().await;
+                                    break;
                                 }
                             }
                         }
@@ -284,7 +349,8 @@ pub fn worker() -> impl Stream<Item = Engine> {
                 }
                 Err(StartError::Failed(m)) => {
                     let _ = out.send(Engine::Failed(m)).await;
-                    std::future::pending::<()>().await;
+                    // Auto-retry every 3 s so booting before Wi-Fi is up recovers on its own.
+                    tokio::time::sleep(Duration::from_secs(3)).await;
                 }
             }
         }

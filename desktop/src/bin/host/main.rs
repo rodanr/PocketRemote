@@ -21,8 +21,8 @@ use std::ops::Not;
 use std::time::{Duration, Instant};
 use tray::{Action, Look, Tray};
 
-// ---- Aisle Light palettes (docs/design-brief.md; reviewed with Opus). The panel follows the system
-// light/dark setting. Buttons carry a 3:1 edge so they read as buttons; amber stays the lead action.
+// ---- Modern Black & Modern White palettes with Electric Indigo lead accent.
+// The panel follows the system light/dark setting with crisp high-contrast edges.
 #[derive(Clone, Copy)]
 struct Pal {
     ground: Color,
@@ -30,21 +30,23 @@ struct Pal {
     card_border: Color,
     text: Color,
     muted: Color,
-    /// Amber used as text (code digits): darker in light mode so it stays readable.
-    amber_text: Color,
+    accent: Color,
+    accent_hover: Color,
+    accent_pressed: Color,
+    accent_border: Color,
+    /// Indigo used as text (code digits): tuned per mode for crisp contrast.
+    accent_text: Color,
+    on_accent: Color,
     ok: Color,
     danger: Color,
     btn: Color,
     btn_hover: Color,
     btn_pressed: Color,
     btn_border: Color,
-    lead_border: Color,
     track: Color,
     divider: Color,
+    pill_bg: Color,
 }
-
-const AMBER: Color = Color::from_rgb(1.0, 0.706, 0.329); // #ffb454
-const ON_AMBER: Color = Color::from_rgb(0.102, 0.071, 0.031); // #1a1208
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
@@ -53,39 +55,49 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color {
 fn pal(dark: bool) -> Pal {
     if dark {
         Pal {
-            ground: rgb(0x1c, 0x1b, 0x19),
-            card: rgb(0x26, 0x24, 0x21),
-            card_border: rgb(0x34, 0x31, 0x2c),
-            text: rgb(0xf2, 0xee, 0xe8),
-            muted: rgb(0xb0, 0xa0, 0x8a),
-            amber_text: AMBER,
-            ok: rgb(0x5f, 0xd3, 0x8d),
-            danger: rgb(0xff, 0x7a, 0x6a),
-            btn: rgb(0x46, 0x42, 0x3c),
-            btn_hover: rgb(0x4d, 0x49, 0x43),
-            btn_pressed: rgb(0x52, 0x4d, 0x46),
-            btn_border: rgb(0x75, 0x6d, 0x61),
-            lead_border: rgb(0xc9, 0x8a, 0x2e),
-            track: rgb(0x34, 0x31, 0x2c),
-            divider: rgb(0x34, 0x31, 0x2c),
+            ground: rgb(0x18, 0x18, 0x1b),
+            card: rgb(0x21, 0x21, 0x26),
+            card_border: rgb(0x2e, 0x2e, 0x35),
+            text: rgb(0xec, 0xed, 0xf0),
+            muted: rgb(0x8e, 0x8e, 0x9a),
+            accent: rgb(0x5b, 0x5f, 0xe8),
+            accent_hover: rgb(0x68, 0x6c, 0xf0),
+            accent_pressed: rgb(0x4e, 0x52, 0xd6),
+            accent_border: rgb(0x5b, 0x5f, 0xe8),
+            accent_text: rgb(0x94, 0x98, 0xff),
+            on_accent: rgb(0xff, 0xff, 0xff),
+            ok: rgb(0x30, 0xd1, 0x58),
+            danger: rgb(0xff, 0x5c, 0x70),
+            btn: rgb(0x2a, 0x2a, 0x31),
+            btn_hover: rgb(0x32, 0x32, 0x3b),
+            btn_pressed: rgb(0x3a, 0x3a, 0x44),
+            btn_border: rgb(0x3a, 0x3a, 0x44),
+            track: rgb(0x2c, 0x2c, 0x34),
+            divider: rgb(0x2c, 0x2c, 0x33),
+            pill_bg: rgb(0x24, 0x24, 0x2a),
         }
     } else {
         Pal {
-            ground: rgb(0xf4, 0xf1, 0xec),
+            ground: rgb(0xf5, 0xf5, 0xf7),
             card: rgb(0xff, 0xff, 0xff),
-            card_border: rgb(0xdc, 0xd6, 0xcc),
-            text: rgb(0x1f, 0x1c, 0x18),
-            muted: rgb(0x6b, 0x61, 0x52),
-            amber_text: rgb(0x9a, 0x5a, 0x00),
-            ok: rgb(0x1f, 0x8a, 0x4c),
-            danger: rgb(0xc2, 0x38, 0x2b),
+            card_border: rgb(0xe5, 0xe5, 0xea),
+            text: rgb(0x1d, 0x1d, 0x1f),
+            muted: rgb(0x6e, 0x6e, 0x73),
+            accent: rgb(0x4f, 0x46, 0xe5),
+            accent_hover: rgb(0x43, 0x38, 0xca),
+            accent_pressed: rgb(0x37, 0x30, 0xa3),
+            accent_border: rgb(0x4f, 0x46, 0xe5),
+            accent_text: rgb(0x43, 0x38, 0xca),
+            on_accent: rgb(0xff, 0xff, 0xff),
+            ok: rgb(0x1f, 0x9d, 0x55),
+            danger: rgb(0xd9, 0x2d, 0x48),
             btn: rgb(0xff, 0xff, 0xff),
-            btn_hover: rgb(0xf3, 0xef, 0xe9),
-            btn_pressed: rgb(0xeb, 0xe6, 0xde),
-            btn_border: rgb(0x8f, 0x85, 0x77),
-            lead_border: rgb(0xb9, 0x7a, 0x1f),
-            track: rgb(0xeb, 0xe6, 0xde),
-            divider: rgb(0xe6, 0xe0, 0xd6),
+            btn_hover: rgb(0xf2, 0xf2, 0xf7),
+            btn_pressed: rgb(0xe5, 0xe5, 0xea),
+            btn_border: rgb(0xd1, 0xd1, 0xd6),
+            track: rgb(0xe5, 0xe5, 0xea),
+            divider: rgb(0xec, 0xec, 0xf0),
+            pill_bg: rgb(0xeb, 0xeb, 0xf0),
         }
     }
 }
@@ -121,13 +133,13 @@ fn main() -> iced::Result {
 fn theme(dark: bool) -> Theme {
     let p = pal(dark);
     Theme::custom(
-        "Aisle Light".to_string(),
+        "PocketRemote".to_string(),
         iced::theme::Palette {
             background: p.ground,
             text: p.text,
-            primary: AMBER,
+            primary: p.accent,
             success: p.ok,
-            warning: AMBER,
+            warning: p.accent,
             danger: p.danger,
         },
     )
@@ -171,6 +183,7 @@ enum Msg {
     Closed(window::Id),
     OpenPanel,
     Pair,
+    CancelPair,
     Approve,
     Reject,
     Disconnect,
@@ -251,9 +264,19 @@ impl App {
         match self.win {
             Some(id) => window::gain_focus(id),
             None => {
+                #[cfg(target_os = "macos")]
+                let platform_specific = window::settings::PlatformSpecific {
+                    title_hidden: true,
+                    titlebar_transparent: true,
+                    fullsize_content_view: true,
+                };
+                #[cfg(not(target_os = "macos"))]
+                let platform_specific = window::settings::PlatformSpecific::default();
+
                 let (_, task) = window::open(window::Settings {
-                    size: iced::Size::new(400.0, 560.0),
+                    size: iced::Size::new(392.0, 512.0),
                     resizable: false,
+                    platform_specific,
                     ..window::Settings::default()
                 });
                 task.map(Msg::Opened)
@@ -414,10 +437,12 @@ fn update(app: &mut App, msg: Msg) -> Task<Msg> {
         Msg::Closed(id) => {
             if app.win == Some(id) {
                 app.win = None;
+                app.confirm_revoke = false;
             }
         }
         Msg::OpenPanel => return app.open_panel(),
         Msg::Pair => {
+            app.confirm_revoke = false;
             if let Some(server) = app.server() {
                 match server.open_pairing() {
                     Ok(offer) => match qr_code::Data::new(&offer.uri) {
@@ -450,19 +475,29 @@ fn update(app: &mut App, msg: Msg) -> Task<Msg> {
             }
             return app.open_panel();
         }
+        Msg::CancelPair => {
+            if let Some(server) = app.server() {
+                server.reject();
+            }
+            app.pairing = None;
+            app.approval = None;
+        }
         Msg::Approve => {
+            app.confirm_revoke = false;
             if let Some(server) = app.server() {
                 let _ = server.approve();
             }
             app.approval = None;
         }
         Msg::Reject => {
+            app.confirm_revoke = false;
             if let Some(server) = app.server() {
                 server.reject();
             }
             app.approval = None;
         }
         Msg::Disconnect => {
+            app.confirm_revoke = false;
             if let Some(server) = app.server() {
                 server.disconnect();
             }
@@ -563,69 +598,86 @@ fn medium() -> iced::Font {
     }
 }
 
-/// A real button: filled, with a visible edge. Hugs its label (Mac style), 30 px high.
+/// A real button: filled, with crisp macOS proportions and optically centered text.
 fn btn<'a>(p: Pal, label: &'a str, kind: Kind, msg: Msg) -> Element<'a, Msg> {
-    button(text(label).size(13).font(medium()))
-        .padding([7, 16])
-        .on_press(msg)
-        .style(move |_, status| {
-            let hover = matches!(status, button::Status::Hovered);
-            let down = matches!(status, button::Status::Pressed);
-            let (bg, fg, border) = match kind {
-                Kind::Lead => (
-                    if down {
-                        rgb(0xe8, 0x9f, 0x3e)
-                    } else if hover {
-                        rgb(0xff, 0xc0, 0x70)
-                    } else {
-                        AMBER
-                    },
-                    ON_AMBER,
-                    p.lead_border,
-                ),
-                Kind::Normal => (
-                    if down {
-                        p.btn_pressed
-                    } else if hover {
-                        p.btn_hover
-                    } else {
-                        p.btn
-                    },
-                    p.text,
-                    p.btn_border,
-                ),
-                Kind::Quiet => (
-                    Color::TRANSPARENT,
-                    if hover || down {
-                        Color { a: 0.8, ..p.danger }
-                    } else {
-                        p.danger
-                    },
-                    Color::TRANSPARENT,
-                ),
-            };
-            button::Style {
-                background: Some(Background::Color(bg)),
-                text_color: fg,
-                border: Border {
-                    radius: 8.0.into(),
-                    width: 1.0,
-                    color: border,
+    let pad = match kind {
+        Kind::Quiet => [6, 0],
+        Kind::Lead | Kind::Normal => [6, 14],
+    };
+    button(
+        text(label)
+            .size(13)
+            .line_height(1.2)
+            .font(medium())
+            .align_y(alignment::Vertical::Center),
+    )
+    .padding(pad)
+    .on_press(msg)
+    .style(move |_, status| {
+        let hover = matches!(status, button::Status::Hovered);
+        let down = matches!(status, button::Status::Pressed);
+        let (bg, fg, border) = match kind {
+            Kind::Lead => (
+                if down {
+                    p.accent_pressed
+                } else if hover {
+                    p.accent_hover
+                } else {
+                    p.accent
                 },
-                ..button::Style::default()
-            }
-        })
-        .into()
+                p.on_accent,
+                p.accent_border,
+            ),
+            Kind::Normal => (
+                if down {
+                    p.btn_pressed
+                } else if hover {
+                    p.btn_hover
+                } else {
+                    p.btn
+                },
+                p.text,
+                p.btn_border,
+            ),
+            Kind::Quiet => (
+                Color::TRANSPARENT,
+                if hover || down {
+                    Color {
+                        a: 0.78,
+                        ..p.danger
+                    }
+                } else {
+                    p.danger
+                },
+                Color::TRANSPARENT,
+            ),
+        };
+        button::Style {
+            background: Some(Background::Color(bg)),
+            text_color: fg,
+            border: Border {
+                radius: 8.0.into(),
+                width: if matches!(kind, Kind::Normal) {
+                    1.0
+                } else {
+                    0.0
+                },
+                color: border,
+            },
+            ..button::Style::default()
+        }
+    })
+    .into()
 }
 
 fn card<'a>(p: Pal, content: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
     container(content)
-        .padding(16)
+        .padding([14, 16])
         .width(Length::Fill)
         .style(move |_| container::Style {
             background: Some(Background::Color(p.card)),
             border: Border {
-                radius: 10.0.into(),
+                radius: 12.0.into(),
                 width: 1.0,
                 color: p.card_border,
             },
@@ -642,9 +694,14 @@ fn body<'a>(p: Pal, s: impl iced::widget::text::IntoFragment<'a>) -> iced::widge
     text(s).size(13).color(p.muted)
 }
 
-/// Small section label above a card.
-fn section<'a>(p: Pal, s: &'a str) -> iced::widget::Text<'a> {
-    text(s).size(12).font(semibold()).color(p.muted)
+/// Small section label above a card, indented slightly to align with card content.
+fn section<'a>(p: Pal, s: &'a str) -> Element<'a, Msg> {
+    container(text(s).size(12).font(medium()).color(p.muted))
+        .padding(iced::Padding {
+            left: 4.0,
+            ..iced::Padding::ZERO
+        })
+        .into()
 }
 
 fn grouped(code: &str) -> String {
@@ -655,12 +712,12 @@ fn grouped(code: &str) -> String {
 /// A round status dot (shape plus words: the words are always shown beside it).
 fn dot<'a>(c: Color) -> Element<'a, Msg> {
     container(text(""))
-        .width(10)
-        .height(10)
+        .width(7)
+        .height(7)
         .style(move |_| container::Style {
             background: Some(Background::Color(c)),
             border: Border {
-                radius: 5.0.into(),
+                radius: 3.5.into(),
                 ..Border::default()
             },
             ..container::Style::default()
@@ -668,16 +725,43 @@ fn dot<'a>(c: Color) -> Element<'a, Msg> {
         .into()
 }
 
-/// One settings row: title and a short hint on the left, a switch on the right.
+/// One settings row: title and a short hint on the left, a native-style switch on the right.
 fn setting<'a>(p: Pal, title: &'a str, hint: &'a str, on: bool, msg: Msg) -> Element<'a, Msg> {
     row![
         column![
-            text(title).size(13).color(p.text),
+            text(title).size(13).font(medium()).color(p.text),
             text(hint).size(12).color(p.muted)
         ]
         .spacing(2)
         .width(Length::Fill),
-        iced::widget::toggler(on).on_toggle(move |_| msg.clone()),
+        iced::widget::toggler(on)
+            .size(20)
+            .on_toggle(move |_| msg.clone())
+            .style(move |_, status| {
+                let active = matches!(
+                    status,
+                    iced::widget::toggler::Status::Active { is_toggled: true }
+                        | iced::widget::toggler::Status::Hovered { is_toggled: true }
+                );
+                let hovered = matches!(status, iced::widget::toggler::Status::Hovered { .. });
+                iced::widget::toggler::Style {
+                    background: Background::Color(if active {
+                        if hovered { p.accent_hover } else { p.accent }
+                    } else if hovered {
+                        p.btn_border
+                    } else {
+                        p.track
+                    }),
+                    background_border_width: 0.0,
+                    background_border_color: Color::TRANSPARENT,
+                    foreground: Background::Color(Color::WHITE),
+                    foreground_border_width: 0.0,
+                    foreground_border_color: Color::TRANSPARENT,
+                    text_color: None,
+                    border_radius: None,
+                    padding_ratio: 0.14,
+                }
+            }),
     ]
     .spacing(12)
     .align_y(alignment::Vertical::Center)
@@ -710,11 +794,11 @@ fn hero(app: &App, p: Pal) -> (String, String, Color) {
         Phase::NoPermission => (
             "Needs permission".into(),
             "One step in System Settings.".into(),
-            p.amber_text,
+            p.accent_text,
         ),
         Phase::Failed(_) => (
-            "Can't start".into(),
-            "See the message below.".into(),
+            "Waiting for Wi-Fi".into(),
+            "Retrying automatically every few seconds.".into(),
             p.danger,
         ),
         Phase::Running(_) if app.untrusted.is_some() => (
@@ -730,7 +814,7 @@ fn hero(app: &App, p: Pal) -> (String, String, Color) {
         Phase::Running(_) if app.connected => (
             "Connected".into(),
             "Your phone is controlling this computer.".into(),
-            AMBER,
+            p.accent,
         ),
         Phase::Running(_) if app.paired => (
             "Ready".into(),
@@ -748,20 +832,38 @@ fn hero(app: &App, p: Pal) -> (String, String, Color) {
 fn view(app: &App, _: window::Id) -> Element<'_, Msg> {
     let p = pal(app.dark);
     let (title, sub, tone) = hero(app, p);
-    // The dot sits on the title line only, not centred on the two-line block.
-    let header = row![
-        container(dot(tone)).padding(iced::Padding {
-            top: 7.0,
-            ..iced::Padding::ZERO
-        }),
-        column![
-            text(title).size(20).font(semibold()).color(p.text),
-            text(sub).size(13).color(p.muted)
+    let status_pill = container(
+        row![
+            dot(tone),
+            text(title)
+                .size(12)
+                .line_height(1.2)
+                .font(medium())
+                .color(p.text),
         ]
-        .spacing(4)
-        .width(Length::Fill)
+        .spacing(6)
+        .align_y(alignment::Vertical::Center),
+    )
+    .padding([4, 10])
+    .style(move |_| container::Style {
+        background: Some(Background::Color(p.pill_bg)),
+        border: Border {
+            radius: 16.0.into(),
+            width: 1.0,
+            color: p.card_border,
+        },
+        ..container::Style::default()
+    });
+    let header = column![
+        row![
+            text("PocketRemote").size(19).font(semibold()).color(p.text),
+            iced::widget::Space::new().width(Length::Fill),
+            status_pill,
+        ]
+        .align_y(alignment::Vertical::Center),
+        text(sub).size(12.5).color(p.muted),
     ]
-    .spacing(10);
+    .spacing(4);
 
     let main: Element<'_, Msg> = match &app.phase {
         Phase::Starting => column![].into(),
@@ -799,12 +901,22 @@ fn view(app: &App, _: window::Id) -> Element<'_, Msg> {
         Phase::Running(s) => running(app, p, s),
     };
 
-    let mut page = column![header, main].spacing(24);
+    let mut page = column![header, main].spacing(20);
     if let Some(n) = &app.notice {
         page = page.push(text(n.as_str()).size(12).color(p.danger));
     }
+    #[cfg(target_os = "macos")]
+    let pad = iced::Padding {
+        top: 38.0,
+        right: 20.0,
+        bottom: 18.0,
+        left: 20.0,
+    };
+    #[cfg(not(target_os = "macos"))]
+    let pad = iced::Padding::new(20.0);
+
     container(page)
-        .padding(20)
+        .padding(pad)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| container::Style {
@@ -822,9 +934,14 @@ fn running<'a>(app: &'a App, p: Pal, s: &'a engine::Started) -> Element<'a, Msg>
             column![
                 heading(p, "Pair this phone?"),
                 body(p, "Approve only if your phone shows this code."),
-                container(text(grouped(code)).size(40).color(p.amber_text))
-                    .center_x(Length::Fill)
-                    .padding([8, 0]),
+                container(
+                    text(grouped(code))
+                        .size(40)
+                        .font(semibold())
+                        .color(p.accent_text)
+                )
+                .center_x(Length::Fill)
+                .padding([8, 0]),
                 actions(vec![
                     btn(p, "Reject", Kind::Normal, Msg::Reject),
                     btn(p, "Approve", Kind::Lead, Msg::Approve)
@@ -851,7 +968,7 @@ fn running<'a>(app: &'a App, p: Pal, s: &'a engine::Started) -> Element<'a, Msg>
         );
     }
     if let Some(pairing) = &app.pairing {
-        let total = 60.0_f32;
+        let total = pocketremote::pairing::WINDOW.as_secs_f32();
         let left = pairing
             .until
             .saturating_duration_since(Instant::now())
@@ -864,18 +981,18 @@ fn running<'a>(app: &'a App, p: Pal, s: &'a engine::Started) -> Element<'a, Msg>
                 // The QR plate is always white so every scanner can read it, in light or dark.
                 container(
                     qr_code(&pairing.qr)
-                        .total_size(210.0)
+                        .total_size(176.0)
                         .style(|_| qr_code::Style {
                             cell: Color::BLACK,
                             background: Color::WHITE,
                         })
                 )
-                .padding(12)
+                .padding(10)
                 .center_x(Length::Fill)
                 .style(|_| container::Style {
                     background: Some(Background::Color(Color::WHITE)),
                     border: Border {
-                        radius: 10.0.into(),
+                        radius: 12.0.into(),
                         ..Border::default()
                     },
                     ..container::Style::default()
@@ -884,54 +1001,80 @@ fn running<'a>(app: &'a App, p: Pal, s: &'a engine::Started) -> Element<'a, Msg>
                     .girth(4)
                     .style(move |_| iced::widget::progress_bar::Style {
                         background: Background::Color(p.track),
-                        bar: Background::Color(AMBER),
+                        bar: Background::Color(p.accent),
                         border: Border {
                             radius: 2.0.into(),
                             ..Border::default()
                         },
                     }),
-                body(p, format!("Expires in {} s", left.ceil() as u32)),
+                row![
+                    container(body(p, format!("Expires in {} s", left.ceil() as u32)))
+                        .width(Length::Fill),
+                    btn(p, "Cancel", Kind::Normal, Msg::CancelPair),
+                ]
+                .spacing(12)
+                .align_y(alignment::Vertical::Center),
             ]
             .spacing(12),
         );
     }
 
-    // Overview: phone, then settings.
-    let phone_line = if app.connected {
-        "Connected right now."
+    // Overview: phone, then settings, then footer pinned cleanly at the bottom.
+    let (phone_title, phone_sub) = if app.connected {
+        ("Connected", "Controlling this computer right now.")
     } else if app.paired {
-        "Paired."
+        ("Paired phone", "Ready whenever you open the app.")
     } else {
-        "None yet."
+        ("No phone paired", "Scan a QR code to connect.")
     };
-    let mut buttons: Vec<Element<'a, Msg>> = Vec::new();
-    if app.connected {
-        buttons.push(btn(p, "Disconnect", Kind::Normal, Msg::Disconnect));
-    }
-    buttons.push(btn(
-        p,
-        if app.paired {
-            "Pair new phone"
-        } else {
-            "Pair phone"
-        },
-        if app.paired { Kind::Normal } else { Kind::Lead },
-        Msg::Pair,
-    ));
-    let mut phone_row = row![].align_y(alignment::Vertical::Center);
-    if app.paired {
-        phone_row = phone_row.push(btn(
+    let phone_card: Element<'a, Msg> = if app.paired {
+        let mut buttons: Vec<Element<'a, Msg>> = Vec::new();
+        if app.connected {
+            buttons.push(btn(p, "Disconnect", Kind::Normal, Msg::Disconnect));
+        }
+        buttons.push(btn(p, "Pair new", Kind::Normal, Msg::Pair));
+        let phone_row = row![
+            btn(
+                p,
+                if app.confirm_revoke {
+                    "Click again to remove"
+                } else {
+                    "Remove"
+                },
+                Kind::Quiet,
+                Msg::Revoke,
+            ),
+            actions(buttons),
+        ]
+        .align_y(alignment::Vertical::Center);
+        card(
             p,
-            if app.confirm_revoke {
-                "Click again to remove"
-            } else {
-                "Remove phone"
-            },
-            Kind::Quiet,
-            Msg::Revoke,
-        ));
-    }
-    phone_row = phone_row.push(actions(buttons));
+            column![
+                column![
+                    text(phone_title).size(13).font(medium()).color(p.text),
+                    text(phone_sub).size(12).color(p.muted),
+                ]
+                .spacing(2),
+                phone_row,
+            ]
+            .spacing(12),
+        )
+    } else {
+        card(
+            p,
+            row![
+                column![
+                    text(phone_title).size(13).font(medium()).color(p.text),
+                    text(phone_sub).size(12).color(p.muted),
+                ]
+                .spacing(2)
+                .width(Length::Fill),
+                btn(p, "Pair phone", Kind::Lead, Msg::Pair),
+            ]
+            .spacing(16)
+            .align_y(alignment::Vertical::Center),
+        )
+    };
 
     let mut settings = column![setting(
         p,
@@ -940,7 +1083,7 @@ fn running<'a>(app: &'a App, p: Pal, s: &'a engine::Started) -> Element<'a, Msg>
         !app.paused,
         Msg::TogglePause
     )]
-    .spacing(12);
+    .spacing(10);
     if login::supported() {
         settings = settings.push(rule(p));
         settings = settings.push(setting(
@@ -953,22 +1096,23 @@ fn running<'a>(app: &'a App, p: Pal, s: &'a engine::Started) -> Element<'a, Msg>
     }
 
     column![
-        column![
-            section(p, "Phone"),
-            card(
-                p,
-                column![text(phone_line).size(13).color(p.text), phone_row].spacing(12)
-            )
-        ]
-        .spacing(8),
-        column![section(p, "Settings"), card(p, settings)].spacing(8),
-        text(format!(
-            "{} · Wi-Fi only, encrypted · {}",
-            s.host_name, s.addr
-        ))
-        .size(11)
-        .color(p.muted),
+        column![section(p, "Phone"), phone_card].spacing(6),
+        column![section(p, "Settings"), card(p, settings)].spacing(6),
+        iced::widget::Space::new().height(Length::Fill),
+        container(
+            text(format!(
+                "{} · {} · Wi-Fi only, encrypted",
+                s.host_name, s.addr
+            ))
+            .size(11)
+            .color(p.muted)
+        )
+        .padding(iced::Padding {
+            left: 4.0,
+            ..iced::Padding::ZERO
+        }),
     ]
     .spacing(16)
+    .height(Length::Fill)
     .into()
 }

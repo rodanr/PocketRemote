@@ -71,6 +71,7 @@ export async function loadSettings(): Promise<AppSettings> {
       scrollSpeed: clamp(j.scrollSpeed, 0.5, 3, DEFAULT_SETTINGS.scrollSpeed),
       haptics: typeof j.haptics === 'boolean' ? j.haptics : DEFAULT_SETTINGS.haptics,
       keepAwake: typeof j.keepAwake === 'boolean' ? j.keepAwake : DEFAULT_SETTINGS.keepAwake,
+      theme: j.theme === 'dark' || j.theme === 'light' || j.theme === 'system' ? j.theme : DEFAULT_SETTINGS.theme,
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -28,12 +28,15 @@ export function useRemote(pairing: Pairing | null, phone: Keypair | null) {
     );
     conn.current = c;
     const unsub = c.subscribe(setState);
-    if (AppState.currentState === 'active') c.start();
+    // Start immediately unless genuinely backgrounded (avoids cold-start 'unknown'/'inactive' race).
+    if (AppState.currentState !== 'background') c.start();
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') {
-        if (c.getState().phase === 'stopped' && c.getState().reason === undefined) c.start();
-        else c.reconnectNow();
-      } else {
+        const cur = c.getState();
+        if (cur.reason === 'revoked') return;
+        if (cur.phase === 'stopped' && cur.reason === undefined) c.start();
+        else c.reconnectNow(false);
+      } else if (s === 'background') {
         c.stop();
       }
     });
@@ -46,6 +49,6 @@ export function useRemote(pairing: Pairing | null, phone: Keypair | null) {
   }, [pairing, phone]);
 
   const send = useCallback((m: Message) => conn.current?.send(m) ?? false, []);
-  const reconnect = useCallback(() => conn.current?.reconnectNow(), []);
+  const reconnect = useCallback(() => conn.current?.reconnectNow(true), []);
   return { state, send, reconnect };
 }

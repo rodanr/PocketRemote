@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, type GestureResponderEvent, type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import type { Message } from '../protocol';
+import { radius, useTheme } from '../theme';
 import type { AppSettings } from '../trackpad/pointer';
-import { color } from '../theme';
 import { TrackpadController } from './trackpadController';
 
 const MARGIN = 24; // dp kept clear of both side edges so Android's Back gesture cannot fire mid-drag
@@ -11,16 +11,16 @@ const PITCH = 24;
 interface Props {
   send: (m: Message) => void;
   settings: AppSettings;
-  /** Lights drop to 10% when the remote is not usable (paused or disconnected). */
+  /** Lights drop when the remote is not usable (paused or disconnected). */
   dim?: boolean;
 }
 
 /**
- * The runway: two columns of aisle lights, small and faint at the top and larger and brighter
- * toward the thumb (perspective). Lights at the finger's height go to full; a drag lock turns
- * the whole runway solid. Nothing animates on its own.
+ * The trackpad surface with subtle edge indicator lights in Electric Indigo.
+ * Lights near the finger brighten; drag lock turns the runway solid. Nothing animates on its own.
  */
 export function Trackpad({ send, settings, dim }: Props) {
+  const c = useTheme();
   const [ctl] = useState(() => new TrackpadController(send, settings));
   const [height, setHeight] = useState(0);
 
@@ -41,16 +41,16 @@ export function Trackpad({ send, settings, dim }: Props) {
   const dots = useMemo(
     () =>
       Array.from({ length: rows }, (_, i) => {
-        const t = rows > 1 ? i / (rows - 1) : 1; // 0 at the top, 1 at the bottom
+        const t = rows > 1 ? i / (rows - 1) : 1;
         const size = 3 + 2.5 * t;
-        return { y: 16 + t * (height - 32) - size / 2, size, base: (dim ? 0.1 : 0.18) + (dim ? 0.1 : 0.4) * t };
+        return { y: 16 + t * (height - 32) - size / 2, size, base: (dim ? 0.08 : 0.16) + (dim ? 0.08 : 0.34) * t };
       }),
     [rows, height, dim],
   );
 
   return (
     <View
-      style={s.pad}
+      style={[s.pad, { backgroundColor: c.trackpad, borderColor: c.rim }]}
       onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)}
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
@@ -78,6 +78,7 @@ export function Trackpad({ send, settings, dim }: Props) {
             pointerEvents="none"
             style={[
               s.dot,
+              { backgroundColor: c.accent },
               side === 'left' ? { left: MARGIN } : { right: MARGIN },
               {
                 top: d.y,
@@ -98,6 +99,6 @@ export function Trackpad({ send, settings, dim }: Props) {
 }
 
 const s = StyleSheet.create({
-  pad: { flex: 1, minHeight: 160, borderRadius: 16, backgroundColor: color.trackpad, borderWidth: 1, borderColor: color.hairline, overflow: 'hidden' },
-  dot: { position: 'absolute', backgroundColor: color.amber },
+  pad: { flex: 1, minHeight: 160, borderRadius: radius.m, borderWidth: 1, overflow: 'hidden' },
+  dot: { position: 'absolute' },
 });

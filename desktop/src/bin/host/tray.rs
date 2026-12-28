@@ -9,7 +9,7 @@ pub enum Look {
     Waiting,
     /// Ring with a pause glyph.
     Paused,
-    /// Filled amber disc: a phone is controlling this computer.
+    /// Filled Electric Indigo disc: a phone is controlling this computer.
     Controlled,
 }
 

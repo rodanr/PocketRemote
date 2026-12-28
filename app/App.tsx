@@ -2,23 +2,24 @@ import { Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, useFonts } 
 import { StatusBar } from 'expo-status-bar';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { type Keypair } from './src/noise';
 import { secureRng } from './src/rng';
 import { clearPairing, loadOrCreatePhoneKeys, loadPairing, loadSettings, saveSettings, type Pairing } from './src/storage';
-import { color, space } from './src/theme';
+import { radius, space, TARGET, ThemeProvider, useTheme } from './src/theme';
 import { DEFAULT_SETTINGS, type AppSettings } from './src/trackpad/pointer';
 import { useRemote } from './src/useRemote';
+import { ConnectionDialog } from './src/ui/ConnectionDialog';
+import { setHapticsEnabled } from './src/ui/haptics';
 import { KeyboardBar } from './src/ui/KeyboardBar';
 import { MainPage } from './src/ui/MainPage';
 import { MorePage } from './src/ui/MorePage';
 import { Pager } from './src/ui/Pager';
 import { PairingScreen } from './src/ui/PairingScreen';
 import { SettingsScreen } from './src/ui/SettingsScreen';
-import { ConnectionDialog } from './src/ui/ConnectionDialog';
-import { setHapticsEnabled } from './src/ui/haptics';
 import { StatusHeader } from './src/ui/StatusHeader';
+import { Text } from './src/ui/Text';
 import { Trackpad } from './src/ui/Trackpad';
 
 interface Boot {
@@ -27,10 +28,21 @@ interface Boot {
   settings: AppSettings;
 }
 
-function Remote({ boot, onForget }: { boot: Boot; onForget: () => void }) {
-  const pairing = boot.pairing!;
-  const { state, send, reconnect } = useRemote(pairing, boot.phone);
-  const [settings, setSettings] = useState(boot.settings);
+function Remote({
+  pairing,
+  phone,
+  settings,
+  onChangeSettings,
+  onForget,
+}: {
+  pairing: Pairing;
+  phone: Keypair;
+  settings: AppSettings;
+  onChangeSettings: (s: AppSettings) => void;
+  onForget: () => void;
+}) {
+  const c = useTheme();
+  const { state, send, reconnect } = useRemote(pairing, phone);
   const [typing, setTyping] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [kb, setKb] = useState(0);
@@ -39,7 +51,6 @@ function Remote({ boot, onForget }: { boot: Boot; onForget: () => void }) {
   const connected = state.phase === 'connected';
   const usable = connected && !state.status?.paused;
 
-  // Settings that act outside the screen's own layout: vibration and keeping the phone awake.
   useEffect(() => {
     setHapticsEnabled(settings.haptics);
   }, [settings.haptics]);
@@ -51,7 +62,6 @@ function Remote({ boot, onForget }: { boot: Boot; onForget: () => void }) {
     };
   }, [settings.keepAwake]);
 
-  // The window does not resize for the keyboard here, so lift the content above it ourselves.
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', (e) => setKb(e.endCoordinates.height));
     const hide = Keyboard.addListener('keyboardDidHide', () => setKb(0));
@@ -61,7 +71,6 @@ function Remote({ boot, onForget }: { boot: Boot; onForget: () => void }) {
     };
   }, []);
 
-  // Android Back returns from the Settings page instead of leaving the app.
   useEffect(() => {
     if (!sheet) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -70,11 +79,6 @@ function Remote({ boot, onForget }: { boot: Boot; onForget: () => void }) {
     });
     return () => sub.remove();
   }, [sheet]);
-
-  const change = useCallback((s: AppSettings) => {
-    setSettings(s);
-    void saveSettings(s);
-  }, []);
 
   const header = (
     <StatusHeader
@@ -88,12 +92,14 @@ function Remote({ boot, onForget }: { boot: Boot; onForget: () => void }) {
   );
 
   return (
-    <SafeAreaView style={s.screen} edges={['top', 'bottom', 'left', 'right']}>
+    <SafeAreaView style={[s.screen, { backgroundColor: c.ground }]} edges={['top', 'bottom', 'left', 'right']}>
+      <StatusBar style={c.dark ? 'light' : 'dark'} />
       {sheet ? (
         <SettingsScreen
           settings={settings}
           hostName={pairing.hostName}
-          onChange={change}
+          addr={pairing.addr}
+          onChange={onChangeSettings}
           onBack={() => setSheet(false)}
           onForget={() => {
             setSheet(false);
@@ -103,7 +109,6 @@ function Remote({ boot, onForget }: { boot: Boot; onForget: () => void }) {
       ) : (
         <View style={[s.body, kb > 0 && { paddingBottom: space.m + kb }]}>
           {header}
-          {/* Everything under the header; the connection dialog floats over this, so nothing is pushed down. */}
           <View style={s.stage}>
             {landscape ? (
               <Trackpad send={send} settings={settings} dim={!usable} />
@@ -118,7 +123,7 @@ function Remote({ boot, onForget }: { boot: Boot; onForget: () => void }) {
                 <Trackpad send={send} settings={settings} dim={!usable} />
               </>
             )}
-            <ConnectionDialog state={state} onReconnect={reconnect} onRescan={onForget} />
+            <ConnectionDialog state={state} addr={pairing.addr} onReconnect={reconnect} onRescan={onForget} />
           </View>
         </View>
       )}
@@ -126,43 +131,130 @@ function Remote({ boot, onForget }: { boot: Boot; onForget: () => void }) {
   );
 }
 
+function BootError({ onRetry }: { onRetry: () => void }) {
+  const c = useTheme();
+  return (
+    <SafeAreaView style={[s.screen, s.center, { backgroundColor: c.ground }]}>
+      <StatusBar style={c.dark ? 'light' : 'dark'} />
+      <Text style={[s.errTitle, { color: c.text }]}>Couldn&apos;t load secure storage</Text>
+      <Text style={[s.errBody, { color: c.textMuted }]}>Unlock your phone and try again.</Text>
+      <Pressable accessibilityRole="button" onPress={onRetry} style={[s.errBtn, { backgroundColor: c.accent }]}>
+        <Text style={[s.errBtnText, { color: c.onAccent }]}>Try again</Text>
+      </Pressable>
+    </SafeAreaView>
+  );
+}
+
+function Shell({
+  boot,
+  bootFailed,
+  onRetryBoot,
+  onPaired,
+  onChangeSettings,
+  onForget,
+}: {
+  boot: Boot | null;
+  bootFailed: boolean;
+  onRetryBoot: () => void;
+  onPaired: (p: Pairing) => void;
+  onChangeSettings: (s: AppSettings) => void;
+  onForget: () => void;
+}) {
+  const c = useTheme();
+  if (bootFailed) return <BootError onRetry={onRetryBoot} />;
+  if (!boot) return <View style={[s.root, { backgroundColor: c.ground }]} />;
+  if (boot.pairing) {
+    return (
+      <Remote
+        key={boot.pairing.hostId}
+        pairing={boot.pairing}
+        phone={boot.phone}
+        settings={boot.settings}
+        onChangeSettings={onChangeSettings}
+        onForget={onForget}
+      />
+    );
+  }
+  return (
+    <SafeAreaView style={[s.screen, { backgroundColor: c.ground }]}>
+      <StatusBar style={c.dark ? 'light' : 'dark'} />
+      <PairingScreen phone={boot.phone} onPaired={onPaired} />
+    </SafeAreaView>
+  );
+}
+
 export default function App() {
   const [boot, setBoot] = useState<Boot | null>(null);
+  const [bootFailed, setBootFailed] = useState(false);
+  const [bootSeq, setBootSeq] = useState(0);
   const [fontsReady] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold });
 
   useEffect(() => {
+    let cancelled = false;
     void (async () => {
-      const [phone, pairing, settings] = await Promise.all([loadOrCreatePhoneKeys(secureRng), loadPairing(), loadSettings().catch(() => DEFAULT_SETTINGS)]);
-      setBoot({ phone, pairing, settings });
+      try {
+        const [phone, pairing, settings] = await Promise.all([
+          loadOrCreatePhoneKeys(secureRng),
+          loadPairing(),
+          loadSettings().catch(() => DEFAULT_SETTINGS),
+        ]);
+        if (!cancelled) {
+          setBootFailed(false);
+          setBoot({ phone, pairing, settings });
+        }
+      } catch {
+        if (!cancelled) setBootFailed(true);
+      }
     })();
+    return () => {
+      cancelled = true;
+    };
+  }, [bootSeq]);
+
+  const changeSettings = useCallback((settings: AppSettings) => {
+    setBoot((b) => (b ? { ...b, settings } : b));
+    void saveSettings(settings);
   }, []);
 
   const forget = useCallback(() => {
     void clearPairing().then(() => setBoot((b) => (b ? { ...b, pairing: null } : b)));
   }, []);
 
+  const onPaired = useCallback((pairing: Pairing) => {
+    setBoot((b) => (b ? { ...b, pairing } : b));
+  }, []);
+
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
-      <View style={s.root}>
-        {!boot || !fontsReady ? null : boot.pairing ? (
-          <Remote key={boot.pairing.hostId} boot={boot} onForget={forget} />
-        ) : (
-          <SafeAreaView style={s.screen}>
-            <PairingScreen phone={boot.phone} onPaired={(p) => setBoot({ ...boot, pairing: p })} />
-          </SafeAreaView>
-        )}
-      </View>
+      <ThemeProvider preference={boot?.settings.theme ?? DEFAULT_SETTINGS.theme}>
+        {fontsReady ? (
+          <Shell
+            boot={boot}
+            bootFailed={bootFailed}
+            onRetryBoot={() => {
+              setBootFailed(false);
+              setBootSeq((n) => n + 1);
+            }}
+            onPaired={onPaired}
+            onChangeSettings={changeSettings}
+            onForget={forget}
+          />
+        ) : null}
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.ground },
-  screen: { flex: 1, backgroundColor: color.ground },
+  root: { flex: 1 },
+  screen: { flex: 1 },
+  center: { alignItems: 'center', justifyContent: 'center', padding: space.l, gap: space.s },
   body: { flex: 1, paddingHorizontal: space.m, paddingTop: space.s, paddingBottom: space.m, gap: space.s },
   stage: { flex: 1, gap: space.s },
-  // Extra room under the keys (8 dp more than before) so a thumb on the lowest keys is clear of the trackpad edge.
   controls: { gap: space.s, marginBottom: space.s },
-  dim: { opacity: 0.5 },
+  dim: { opacity: 0.45 },
+  errTitle: { fontSize: 18, fontWeight: '600', textAlign: 'center' },
+  errBody: { fontSize: 15, textAlign: 'center', marginBottom: space.s },
+  errBtn: { minHeight: TARGET, minWidth: 160, borderRadius: radius.m, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.l },
+  errBtnText: { fontSize: 15, fontWeight: '600' },
 });

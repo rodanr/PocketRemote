@@ -1,5 +1,7 @@
 // Pointer acceleration and per-frame move batching. Plain TypeScript.
 
+export type ThemePreference = 'system' | 'dark' | 'light';
+
 export interface AppSettings {
   /** Base multiplier. 1 = one phone pixel moves the cursor one pixel. */
   speed: number;
@@ -12,6 +14,8 @@ export interface AppSettings {
   haptics: boolean;
   /** Keep the phone screen on while the remote is open. */
   keepAwake: boolean;
+  /** Appearance mode: follow system, modern black, or modern white. */
+  theme: ThemePreference;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -21,6 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scrollSpeed: 1,
   haptics: true,
   keepAwake: true,
+  theme: 'system',
 };
 
 /** Gain for a move of `distance` px that took `dtMs` ms. Faster swipes travel further. */

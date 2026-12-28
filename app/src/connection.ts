@@ -7,6 +7,8 @@ import type { ErrorCode, Message, Platform } from './protocol';
 
 export interface SocketLike {
   binaryType: string;
+  /** Standard WebSocket readyState (1 = OPEN). Optional for test doubles. */
+  readonly readyState?: number;
   onopen: (() => void) | null;
   onmessage: ((ev: { data: unknown }) => void) | null;
   onclose: ((ev: unknown) => void) | null;
@@ -58,7 +60,10 @@ export interface ConnState {
 
 export const BACKOFF_START_MS = 250;
 export const BACKOFF_MAX_MS = 5000;
-export const SILENCE_LIMIT_MS = 15000;
+/** Abort a hung TCP connect or stalled Noise handshake after 4.5 s (longer than the host's 3 s limit). */
+export const CONNECT_TIMEOUT_MS = 4500;
+/** Two missed 5 s pongs on a LAN means the link silently dropped. */
+export const SILENCE_LIMIT_MS = 10000;
 export const RESCAN_AFTER_ATTEMPTS = 6;
 /** Reaching the host but failing the handshake this many times in a row means the pairing is stale: retrying cannot help. */
 export const REJECTED_AFTER = 2;
@@ -74,6 +79,7 @@ export class RemoteConnection {
   private session: SessionClient | null = null;
   private retryTimer: unknown = null;
   private pingTimer: unknown = null;
+  private connectTimer: unknown = null;
   private lastRx = 0;
   private hostError: ErrorCode | null = null;
   private stopped = true;
@@ -102,9 +108,15 @@ export class RemoteConnection {
     this.connect();
   }
 
-  /** The app came to the foreground or the user tapped reconnect: try again right away. */
-  reconnectNow(): void {
-    if (this.state.phase === 'connected' || this.state.phase === 'connecting') return;
+  /**
+   * The app came to the foreground or the user tapped reconnect: try again right away.
+   * When `force` is true (explicit user tap), an in-flight stuck 'connecting' socket is aborted
+   * and replaced immediately.
+   */
+  reconnectNow(force = false): void {
+    if (this.state.phase === 'connected') return;
+    if (this.state.phase === 'connecting' && !force) return;
+    if (this.state.reason === 'revoked' && !force) return;
     this.stopped = false;
     this.clearRetry();
     // Keep needsRescan: pressing Reconnect must not hide "Scan again" while the pairing is still broken.
@@ -122,6 +134,13 @@ export class RemoteConnection {
   /** Send a command. Returns false (and sends nothing) unless the session is up. */
   send(message: Message): boolean {
     if (this.state.phase !== 'connected' || !this.session) return false;
+    if (this.socket && this.socket.readyState !== undefined && this.socket.readyState !== 1) {
+      // Underlying socket already died without firing onclose yet: recover immediately.
+      const gen = this.generation;
+      this.closeSocket();
+      this.handleClose(gen);
+      return false;
+    }
     this.session.send(message);
     return true;
   }
@@ -168,11 +187,18 @@ export class RemoteConnection {
     socket.onclose = () => this.handleClose(gen);
     socket.onerror = () => undefined; // a close always follows
     this.lastRx = this.deps.timers.now();
+    this.connectTimer = this.deps.timers.setTimeout(() => {
+      this.connectTimer = null;
+      if (gen !== this.generation || this.state.phase !== 'connecting') return;
+      this.closeSocket();
+      this.handleClose(gen);
+    }, CONNECT_TIMEOUT_MS);
   }
 
   private onSessionEvent(gen: number, e: SessionEvent): void {
     if (gen !== this.generation) return;
     if (e.kind === 'ready') {
+      this.clearConnectTimeout();
       this.lastRx = this.deps.timers.now();
       this.handshakeFailures = 0;
       this.set({ phase: 'connected', reason: undefined, attempt: 0, needsRescan: false });
@@ -195,7 +221,7 @@ export class RemoteConnection {
   private schedulePing(gen: number): void {
     this.pingTimer = this.deps.timers.setTimeout(() => {
       if (gen !== this.generation || this.state.phase !== 'connected') return;
-      if (this.deps.timers.now() - this.lastRx > SILENCE_LIMIT_MS) {
+      if (this.deps.timers.now() - this.lastRx >= SILENCE_LIMIT_MS) {
         // Nothing heard for too long: the network dropped without telling us.
         this.closeSocket();
         this.handleClose(gen);
@@ -247,6 +273,11 @@ export class RemoteConnection {
     this.retryTimer = null;
   }
 
+  private clearConnectTimeout(): void {
+    if (this.connectTimer !== null) this.deps.timers.clearTimeout(this.connectTimer);
+    this.connectTimer = null;
+  }
+
   private closeSocket(): void {
     const s = this.socket;
     this.socket = null;
@@ -263,6 +294,7 @@ export class RemoteConnection {
   private teardown(): void {
     if (this.pingTimer !== null) this.deps.timers.clearTimeout(this.pingTimer);
     this.pingTimer = null;
+    this.clearConnectTimeout();
     this.clearRetry();
     this.session?.remoteClosed();
     this.session = null;

@@ -1,12 +1,13 @@
 import { StyleSheet, View } from 'react-native';
+import { space, useTheme } from '../theme';
 import { Text } from './Text';
-import { color, space } from '../theme';
 
 /** A tiny muted title above a group of keys, so groups cannot be mistaken for one another. */
 export function Group({ title, children, flex }: { title: string; children: React.ReactNode; flex?: number }) {
+  const c = useTheme();
   return (
     <View style={{ flex }}>
-      <Text style={s.title} accessibilityRole="header">
+      <Text style={[s.title, { color: c.textMuted }]} accessibilityRole="header">
         {title}
       </Text>
       <View style={flex ? { flex: 1 } : undefined}>{children}</View>
@@ -15,5 +16,5 @@ export function Group({ title, children, flex }: { title: string; children: Reac
 }
 
 const s = StyleSheet.create({
-  title: { fontSize: 12, fontWeight: '500', letterSpacing: 0.4, color: color.textMuted, marginBottom: space.xs, marginLeft: space.xs },
+  title: { fontSize: 11, fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: space.xs, marginLeft: space.xs },
 });

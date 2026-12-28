@@ -14,8 +14,9 @@ use crate::protocol::{
 };
 use crate::server::CommandSink;
 use std::collections::BTreeSet;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
 pub const QUEUE_CAPACITY: usize = 64;
@@ -147,6 +148,7 @@ struct Worker {
     held: BTreeSet<u8>,
     move_rem: (f32, f32),
     scroll_rem: (f32, f32),
+    release_pending: Arc<AtomicBool>,
 }
 
 fn button_id(b: MouseButton) -> u8 {
@@ -262,6 +264,9 @@ impl Worker {
                 }
             }
         }
+        if self.release_pending.swap(false, Ordering::SeqCst) {
+            self.release_all();
+        }
         true
     }
 
@@ -297,6 +302,8 @@ impl Pump {
         }
         if !batch.is_empty() {
             let _ = self.worker.run_batch(batch);
+        } else if self.worker.release_pending.swap(false, Ordering::SeqCst) {
+            self.worker.release_all();
         }
     }
 }
@@ -310,12 +317,14 @@ impl Drop for Pump {
 /// Handle to the input thread. Implements [`CommandSink`] for the server.
 pub struct Executor {
     tx: SyncSender<Command>,
+    release_pending: Arc<AtomicBool>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Executor {
     pub fn spawn(backend: Box<dyn InputBackend>, os: Os) -> Self {
         let (tx, rx) = sync_channel(QUEUE_CAPACITY);
+        let release_pending = Arc::new(AtomicBool::new(false));
         let worker = Worker {
             backend,
             os,
@@ -323,6 +332,7 @@ impl Executor {
             held: BTreeSet::new(),
             move_rem: (0.0, 0.0),
             scroll_rem: (0.0, 0.0),
+            release_pending: release_pending.clone(),
         };
         let thread = thread::Builder::new()
             .name("pocketremote-input".into())
@@ -330,6 +340,7 @@ impl Executor {
             .expect("spawn input thread");
         Self {
             tx,
+            release_pending,
             thread: Mutex::new(Some(thread)),
         }
     }
@@ -338,6 +349,7 @@ impl Executor {
     /// calls [`Pump::run_pending`] (see `Pump` for why).
     pub fn manual(backend: Box<dyn InputBackend>, os: Os) -> (Self, Pump) {
         let (tx, rx) = sync_channel(QUEUE_CAPACITY);
+        let release_pending = Arc::new(AtomicBool::new(false));
         let worker = Worker {
             backend,
             os,
@@ -345,10 +357,12 @@ impl Executor {
             held: BTreeSet::new(),
             move_rem: (0.0, 0.0),
             scroll_rem: (0.0, 0.0),
+            release_pending: release_pending.clone(),
         };
         (
             Self {
                 tx,
+                release_pending,
                 thread: Mutex::new(None),
             },
             Pump { worker, rx },
@@ -373,8 +387,10 @@ impl CommandSink for Executor {
     }
 
     fn release_all(&self) {
-        // Must not be lost: a blocking send waits for room (the worker drains quickly).
-        let _ = self.tx.send(Command::ReleaseAll);
+        // Must not be lost AND must never block the Tokio runtime (in manual mode, nobody drains
+        // the channel on a background thread). The atomic flag guarantees release even if full.
+        self.release_pending.store(true, Ordering::SeqCst);
+        let _ = self.tx.try_send(Command::ReleaseAll);
     }
 }
 
@@ -797,5 +813,27 @@ mod tests {
         );
         drop(held);
         ex.flush(); // the worker recovers and keeps working
+    }
+
+    #[test]
+    fn release_all_never_blocks_manual_executor_even_when_queue_is_full() {
+        let mock = MockBackend::new();
+        let log = mock.log();
+        let (ex, mut pump) = Executor::manual(Box::new(mock), Os::Macos);
+        ex.handle(&Message::Button {
+            button: MouseButton::Left,
+            state: ButtonState::Down,
+        });
+        for _ in 0..QUEUE_CAPACITY * 2 {
+            ex.handle(&mv(1.0, 0.0));
+        }
+        // Must return immediately without blocking even though the sync_channel is full.
+        ex.release_all();
+        pump.run_pending();
+        let calls = log.lock().unwrap().clone();
+        assert_eq!(
+            calls.last(),
+            Some(&Call::Button(MouseButton::Left, ButtonState::Up))
+        );
     }
 }

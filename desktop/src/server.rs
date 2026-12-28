@@ -132,15 +132,18 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Handle to a running server. Dropping it stops the accept loop.
+/// Handle to a running server. Dropping it stops the accept loop; call [`Server::shutdown`] to
+/// also close active sessions and wait for the listener socket to release its port before rebinding.
 pub struct Server {
     shared: Arc<Shared>,
-    accept: JoinHandle<()>,
+    accept: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
-        self.accept.abort();
+        if let Some(handle) = lock(&self.accept).take() {
+            handle.abort();
+        }
     }
 }
 
@@ -174,7 +177,21 @@ impl Server {
             next_id: AtomicU64::new(1),
         });
         let accept = tokio::spawn(accept_loop(shared.clone(), listener));
-        Ok(Self { shared, accept })
+        Ok(Self {
+            shared,
+            accept: Mutex::new(Some(accept)),
+        })
+    }
+
+    /// Close any active session, stop accepting, and wait for the listener socket to drop so the
+    /// bound port is immediately available for rebinding.
+    pub async fn shutdown(&self) {
+        self.close_active(None);
+        let handle = lock(&self.accept).take();
+        if let Some(h) = handle {
+            h.abort();
+            let _ = h.await;
+        }
     }
 
     pub fn local_addr(&self) -> SocketAddr {
@@ -288,8 +305,13 @@ async fn bind_with_fallback(ip: IpAddr, port: u16) -> std::io::Result<(TcpListen
 
 async fn accept_loop(sh: Arc<Shared>, listener: TcpListener) {
     loop {
-        let Ok((stream, peer)) = listener.accept().await else {
-            continue;
+        let (stream, peer) = match listener.accept().await {
+            Ok(v) => v,
+            Err(_) => {
+                // Avoid a 100% CPU spin loop on transient OS socket errors.
+                sleep(Duration::from_millis(50)).await;
+                continue;
+            }
         };
         let _ = stream.set_nodelay(true);
         // Over-limit, blocked and non-LAN sources are dropped without any response.
