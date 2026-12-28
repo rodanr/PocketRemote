@@ -19,6 +19,7 @@ pub enum Action {
     TogglePause,
     Disconnect,
     Pair,
+    CheckUpdate,
     Quit,
 }
 
@@ -43,6 +44,7 @@ pub struct Tray {
     pause: MenuItem,
     disconnect: MenuItem,
     pair: MenuItem,
+    check_update: MenuItem,
     quit: MenuItem,
     look: Look,
 }
@@ -55,6 +57,7 @@ impl Tray {
         let pause = MenuItem::new("Pause", true, None);
         let disconnect = MenuItem::new("Disconnect", false, None);
         let pair = MenuItem::new("Pair phone", true, None);
+        let check_update = MenuItem::new("Check for Updates…", true, None);
         let quit = MenuItem::new("Quit Pocket Remote", true, None);
         let menu = Menu::new();
         menu.append_items(&[
@@ -65,6 +68,7 @@ impl Tray {
             &disconnect,
             &pair,
             &PredefinedMenuItem::separator(),
+            &check_update,
             &quit,
         ])
         .map_err(|e| e.to_string())?;
@@ -81,6 +85,7 @@ impl Tray {
             pause,
             disconnect,
             pair,
+            check_update,
             quit,
             look: Look::Waiting,
         })
@@ -111,11 +116,12 @@ impl Tray {
 
     /// Drain pending menu clicks.
     pub fn poll(&self) -> Vec<Action> {
-        let map: [(&MenuId, Action); 5] = [
+        let map: [(&MenuId, Action); 6] = [
             (self.open.id(), Action::OpenPanel),
             (self.pause.id(), Action::TogglePause),
             (self.disconnect.id(), Action::Disconnect),
             (self.pair.id(), Action::Pair),
+            (self.check_update.id(), Action::CheckUpdate),
             (self.quit.id(), Action::Quit),
         ];
         let mut out = Vec::new();

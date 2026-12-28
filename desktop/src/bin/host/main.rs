@@ -9,6 +9,7 @@ mod login;
 mod notify_mac;
 mod shot;
 mod tray;
+mod update;
 
 use engine::Engine;
 use iced::widget::{button, column, container, qr_code, row, text};
@@ -157,6 +158,16 @@ struct Pairing {
     until: Instant,
 }
 
+#[derive(Debug, Clone)]
+enum UpdateState {
+    Idle,
+    Checking,
+    UpToDate,
+    Available(update::ReleaseInfo),
+    Updating(String),
+    Failed(String),
+}
+
 struct App {
     phase: Phase,
     tray: Option<Tray>,
@@ -172,6 +183,8 @@ struct App {
     dark: bool,
     shots: Option<shot::Plan>,
     notice: Option<String>,
+    update: UpdateState,
+    update_silent: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -192,6 +205,10 @@ enum Msg {
     AllowNetwork,
     OpenAccessibility,
     ToggleLogin,
+    CheckUpdate { silent: bool },
+    UpdateChecked(update::CheckOutcome),
+    ApplyUpdate,
+    UpdateApplied(update::ApplyOutcome),
     SystemTheme(iced::theme::Mode),
     Shot(&'static str, window::Screenshot),
     Quit,
@@ -215,6 +232,8 @@ fn boot() -> (App, Task<Msg>) {
             .not(),
         shots: shot::Plan::from_env(),
         notice: None,
+        update: UpdateState::Idle,
+        update_silent: true,
     };
     // The tray must be created on the main thread after the event loop has started.
     (app, Task::done(Msg::Init))
@@ -274,7 +293,7 @@ impl App {
                 let platform_specific = window::settings::PlatformSpecific::default();
 
                 let (_, task) = window::open(window::Settings {
-                    size: iced::Size::new(392.0, 512.0),
+                    size: iced::Size::new(392.0, 560.0),
                     resizable: false,
                     platform_specific,
                     ..window::Settings::default()
@@ -375,11 +394,14 @@ fn update(app: &mut App, msg: Msg) -> Task<Msg> {
                 Ok(t) => app.tray = Some(t),
                 Err(e) => app.notice = Some(format!("Menu-bar icon unavailable: {e}")),
             }
-            // First run, or an unfinished setup: show the panel. Also ask for the system light/dark setting.
-            return Task::batch([
+            let mut tasks = vec![
                 app.open_panel(),
                 iced::system::theme().map(Msg::SystemTheme),
-            ]);
+            ];
+            if app.shots.is_none() {
+                tasks.push(Task::done(Msg::CheckUpdate { silent: true }));
+            }
+            return Task::batch(tasks);
         }
         Msg::Tick => {
             run_input(app); // safety net: never leave a queued command waiting for a missed wake-up
@@ -398,6 +420,7 @@ fn update(app: &mut App, msg: Msg) -> Task<Msg> {
                             Action::TogglePause => Msg::TogglePause,
                             Action::Disconnect => Msg::Disconnect,
                             Action::Pair => Msg::Pair,
+                            Action::CheckUpdate => Msg::CheckUpdate { silent: false },
                             Action::Quit => Msg::Quit,
                         },
                     )
@@ -539,6 +562,63 @@ fn update(app: &mut App, msg: Msg) -> Task<Msg> {
         Msg::ToggleLogin => match login::set(!app.at_login) {
             Ok(()) => app.at_login = login::enabled(),
             Err(_) => app.notice = Some("Could not change the launch-at-login setting.".into()),
+        },
+        Msg::CheckUpdate { silent } => {
+            if matches!(app.update, UpdateState::Checking | UpdateState::Updating(_)) {
+                return if silent {
+                    Task::none()
+                } else {
+                    app.open_panel()
+                };
+            }
+            app.update_silent = silent;
+            if !silent {
+                app.update = UpdateState::Checking;
+            }
+            let check_task = Task::perform(update::check(), Msg::UpdateChecked);
+            return if silent {
+                check_task
+            } else {
+                Task::batch([app.open_panel(), check_task])
+            };
+        }
+        Msg::UpdateChecked(outcome) => {
+            let silent = app.update_silent;
+            app.update = match outcome {
+                update::CheckOutcome::UpToDate => {
+                    if silent {
+                        UpdateState::Idle
+                    } else {
+                        UpdateState::UpToDate
+                    }
+                }
+                update::CheckOutcome::Available(info) => UpdateState::Available(info),
+                update::CheckOutcome::Failed(msg) => {
+                    if silent {
+                        UpdateState::Idle
+                    } else {
+                        UpdateState::Failed(msg)
+                    }
+                }
+            };
+        }
+        Msg::ApplyUpdate => {
+            if let UpdateState::Available(info) = app.update.clone() {
+                app.update = UpdateState::Updating(info.version.clone());
+                return Task::perform(update::apply(info), Msg::UpdateApplied);
+            }
+        }
+        Msg::UpdateApplied(outcome) => match outcome {
+            update::ApplyOutcome::Relaunch => {
+                update::relaunch_installed();
+                return iced::exit();
+            }
+            update::ApplyOutcome::OpenedBrowser => {
+                app.update = UpdateState::Idle;
+            }
+            update::ApplyOutcome::Failed(msg) => {
+                app.update = UpdateState::Failed(msg);
+            }
         },
         Msg::SystemTheme(mode) => {
             // A scripted screenshot run forces its own theme.
@@ -1097,6 +1177,63 @@ fn running<'a>(app: &'a App, p: Pal, s: &'a engine::Started) -> Element<'a, Msg>
             Msg::ToggleLogin,
         ));
     }
+    settings = settings.push(rule(p));
+    let (upd_hint, upd_btn): (String, Option<Element<'a, Msg>>) = match &app.update {
+        UpdateState::Idle => (
+            format!("v{}", update::CURRENT_VERSION),
+            Some(btn(
+                p,
+                "Check",
+                Kind::Normal,
+                Msg::CheckUpdate { silent: false },
+            )),
+        ),
+        UpdateState::Checking => ("Checking GitHub…".into(), None),
+        UpdateState::UpToDate => (
+            format!("v{} · Up to date", update::CURRENT_VERSION),
+            Some(btn(
+                p,
+                "Check",
+                Kind::Normal,
+                Msg::CheckUpdate { silent: false },
+            )),
+        ),
+        UpdateState::Available(info) => {
+            let label = if update::homebrew_bin().is_some() {
+                "Update"
+            } else {
+                "Download"
+            };
+            (
+                format!("v{} available", info.version),
+                Some(btn(p, label, Kind::Lead, Msg::ApplyUpdate)),
+            )
+        }
+        UpdateState::Updating(ver) => (format!("Updating to v{ver}…"), None),
+        UpdateState::Failed(msg) => (
+            msg.clone(),
+            Some(btn(
+                p,
+                "Retry",
+                Kind::Normal,
+                Msg::CheckUpdate { silent: false },
+            )),
+        ),
+    };
+    let mut upd_row = row![
+        column![
+            text("Updates").size(13).font(medium()).color(p.text),
+            text(upd_hint).size(12).color(p.muted),
+        ]
+        .spacing(2)
+        .width(Length::Fill),
+    ]
+    .spacing(12)
+    .align_y(alignment::Vertical::Center);
+    if let Some(action) = upd_btn {
+        upd_row = upd_row.push(action);
+    }
+    settings = settings.push(upd_row);
 
     column![
         column![section(p, "Phone"), phone_card].spacing(6),

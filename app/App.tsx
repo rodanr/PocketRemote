@@ -4,11 +4,13 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import pkg from './package.json';
 import { type Keypair } from './src/noise';
 import { secureRng } from './src/rng';
 import { clearPairing, loadOrCreatePhoneKeys, loadPairing, loadSettings, saveSettings, type Pairing } from './src/storage';
 import { radius, space, TARGET, ThemeProvider, useTheme } from './src/theme';
 import { DEFAULT_SETTINGS, type AppSettings } from './src/trackpad/pointer';
+import { checkForUpdate } from './src/updates';
 import { useRemote } from './src/useRemote';
 import { ConnectionDialog } from './src/ui/ConnectionDialog';
 import { setHapticsEnabled } from './src/ui/haptics';
@@ -17,7 +19,7 @@ import { MainPage } from './src/ui/MainPage';
 import { MorePage } from './src/ui/MorePage';
 import { Pager } from './src/ui/Pager';
 import { PairingScreen } from './src/ui/PairingScreen';
-import { SettingsScreen } from './src/ui/SettingsScreen';
+import { SettingsScreen, type UpdateUiState } from './src/ui/SettingsScreen';
 import { StatusHeader } from './src/ui/StatusHeader';
 import { Text } from './src/ui/Text';
 import { Trackpad } from './src/ui/Trackpad';
@@ -46,10 +48,32 @@ function Remote({
   const [typing, setTyping] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [kb, setKb] = useState(0);
+  const [updateState, setUpdateState] = useState<UpdateUiState>({ status: 'idle' });
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const connected = state.phase === 'connected';
   const usable = connected && !state.status?.paused;
+
+  const runUpdateCheck = useCallback(() => {
+    setUpdateState({ status: 'checking' });
+    void checkForUpdate(pkg.version).then((res) => {
+      if (res.kind === 'available') setUpdateState({ status: 'available', info: res.info });
+      else if (res.kind === 'up_to_date') setUpdateState({ status: 'up_to_date' });
+      else setUpdateState({ status: 'failed', message: res.message });
+    });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void checkForUpdate(pkg.version).then((res) => {
+      if (!cancelled && res.kind === 'available') {
+        setUpdateState({ status: 'available', info: res.info });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setHapticsEnabled(settings.haptics);
@@ -86,6 +110,7 @@ function Remote({
       hostName={pairing.hostName}
       profile={state.status?.profile ?? 'generic'}
       showProfile={(state.status?.profiles.length ?? 0) > 1}
+      hasUpdate={updateState.status === 'available'}
       onReconnect={reconnect}
       onSettings={() => setSheet(true)}
     />
@@ -99,6 +124,9 @@ function Remote({
           settings={settings}
           hostName={pairing.hostName}
           addr={pairing.addr}
+          appVersion={pkg.version}
+          updateState={updateState}
+          onCheckUpdate={runUpdateCheck}
           onChange={onChangeSettings}
           onBack={() => setSheet(false)}
           onForget={() => {

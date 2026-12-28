@@ -1,15 +1,26 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { radius, space, TARGET, useTheme } from '../theme';
 import type { AppSettings, ThemePreference } from '../trackpad/pointer';
+import type { UpdateInfo } from '../updates';
 import { tick } from './haptics';
 import { Text } from './Text';
+
+export type UpdateUiState =
+  | { status: 'idle' }
+  | { status: 'checking' }
+  | { status: 'up_to_date' }
+  | { status: 'available'; info: UpdateInfo }
+  | { status: 'failed'; message: string };
 
 interface Props {
   settings: AppSettings;
   hostName: string;
   addr: string;
+  appVersion: string;
+  updateState: UpdateUiState;
+  onCheckUpdate: () => void;
   onChange: (s: AppSettings) => void;
   onBack: () => void;
   onForget: () => void;
@@ -67,9 +78,30 @@ function Stepper({ label, value, display, onDec, onInc }: { label: string; value
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** Full-screen settings page with grouped cards and a back arrow (Android Back also returns). */
-export function SettingsScreen({ settings, hostName, addr, onChange, onBack, onForget }: Props) {
+export function SettingsScreen({
+  settings,
+  hostName,
+  addr,
+  appVersion,
+  updateState,
+  onCheckUpdate,
+  onChange,
+  onBack,
+  onForget,
+}: Props) {
   const c = useTheme();
   const [confirmForget, setConfirmForget] = useState(false);
+
+  const updateSubtitle =
+    updateState.status === 'checking'
+      ? 'Checking GitHub…'
+      : updateState.status === 'up_to_date'
+        ? `v${appVersion} · Up to date`
+        : updateState.status === 'available'
+          ? `v${updateState.info.version} available`
+          : updateState.status === 'failed'
+            ? updateState.message
+            : `v${appVersion}`;
 
   return (
     <View style={[s.screen, { backgroundColor: c.ground }]}>
@@ -221,7 +253,56 @@ export function SettingsScreen({ settings, hostName, addr, onChange, onBack, onF
             </Text>
           </Pressable>
         </View>
-        <Text style={[s.brandFoot, { color: c.textMuted }]}>Pocket Remote</Text>
+        <Text style={[s.section, { color: c.textMuted }]} accessibilityRole="header">
+          Updates
+        </Text>
+        <View style={[s.card, { backgroundColor: c.panel, borderColor: c.hairline, gap: space.s }]}>
+          <View style={s.hostRow}>
+            <Text style={[s.rowLabel, { color: c.text, fontWeight: '600' }]}>Pocket Remote</Text>
+            <Text style={[s.addr, { color: updateState.status === 'available' ? c.accent : c.textMuted }]}>
+              {updateSubtitle}
+            </Text>
+          </View>
+          {updateState.status === 'available' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                tick();
+                void Linking.openURL(updateState.info.downloadUrl);
+              }}
+              style={({ pressed }) => [
+                s.updateLead,
+                { backgroundColor: pressed ? c.accentPressed : c.accent },
+              ]}
+            >
+              <Text style={[s.updateLeadText, { color: c.onAccent }]}>
+                Download v{updateState.info.version} APK
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              disabled={updateState.status === 'checking'}
+              onPress={() => {
+                tick();
+                onCheckUpdate();
+              }}
+              style={({ pressed }) => [
+                s.updateBtn,
+                {
+                  backgroundColor: pressed ? c.surfacePressed : c.ground,
+                  borderColor: c.rim,
+                  opacity: updateState.status === 'checking' ? 0.6 : 1,
+                },
+              ]}
+            >
+              <Text style={[s.updateBtnText, { color: c.text }]}>
+                {updateState.status === 'checking' ? 'Checking…' : 'Check for updates'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+        <Text style={[s.brandFoot, { color: c.textMuted }]}>Pocket Remote · v{appVersion}</Text>
       </ScrollView>
     </View>
   );
@@ -252,5 +333,9 @@ const s = StyleSheet.create({
   addr: { fontSize: 13, fontVariant: ['tabular-nums'] },
   forget: { minHeight: TARGET, borderRadius: radius.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, marginVertical: 4 },
   forgetText: { fontSize: 15, fontWeight: '600' },
+  updateBtn: { minHeight: TARGET, borderRadius: radius.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, marginVertical: 4 },
+  updateBtnText: { fontSize: 15, fontWeight: '600' },
+  updateLead: { minHeight: TARGET, borderRadius: radius.s, alignItems: 'center', justifyContent: 'center', marginVertical: 4 },
+  updateLeadText: { fontSize: 15, fontWeight: '600' },
   brandFoot: { fontSize: 12, textAlign: 'center', marginTop: space.l, opacity: 0.7 },
 });

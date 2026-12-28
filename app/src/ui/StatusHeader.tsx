@@ -53,11 +53,13 @@ interface Props {
   profile: string;
   /** Show the profile chip only when there is more than one to choose from. */
   showProfile: boolean;
+  /** Show a subtle indigo badge dot on the Settings button when an app update is available. */
+  hasUpdate?: boolean;
   onReconnect: () => void;
   onSettings: () => void;
 }
 
-export function StatusHeader({ state, hostName, profile, showProfile, onReconnect, onSettings }: Props) {
+export function StatusHeader({ state, hostName, profile, showProfile, hasUpdate, onReconnect, onSettings }: Props) {
   const c = useTheme();
   const d = describe(state);
   const connected = state.phase === 'connected';
@@ -92,7 +94,7 @@ export function StatusHeader({ state, hostName, profile, showProfile, onReconnec
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Settings"
+        accessibilityLabel={hasUpdate ? 'Settings, update available' : 'Settings'}
         onPress={onSettings}
         style={({ pressed }) => [
           s.icon,
@@ -100,6 +102,7 @@ export function StatusHeader({ state, hostName, profile, showProfile, onReconnec
         ]}
       >
         <MaterialCommunityIcons name="cog-outline" size={22} color={c.text} />
+        {hasUpdate ? <View style={[s.badge, { backgroundColor: c.accent, borderColor: c.ground }]} /> : null}
       </Pressable>
     </View>
   );
@@ -122,4 +125,5 @@ const s = StyleSheet.create({
   chip: { minHeight: 34, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
   chipText: { fontSize: 13, fontWeight: '500', textTransform: 'capitalize' },
   icon: { width: TARGET, height: TARGET, borderRadius: radius.m, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: 8, right: 8, width: 9, height: 9, borderRadius: 4.5, borderWidth: 1.5 },
 });
