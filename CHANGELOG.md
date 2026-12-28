@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Releases follow semanti
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
+### Added
+- Built-in **Check for Updates & Update** support on both Mac and Android (checks GitHub Releases over HTTPS with zero extra dependencies):
+  - **Mac**: checks quietly on startup and on demand from Settings or the menu-bar tray (`Check for Updates…`); upgrades and relaunches automatically via Homebrew when installed as a cask, or opens the release page for manual DMG installs.
+  - **Android**: checks quietly on launch with an indigo badge dot on Settings when an update is ready, plus an **Updates** card in Settings with a one-tap **Download APK** button.
+
 ## [1.1.1] - 2026-12-28
 
 ### Changed
