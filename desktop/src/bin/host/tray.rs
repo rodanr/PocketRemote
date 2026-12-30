@@ -98,6 +98,7 @@ impl Tray {
         paused: bool,
         connected: bool,
         can_pair: bool,
+        update_available: Option<&str>,
     ) {
         if look != self.look {
             // Waiting and paused are monochrome (follow light/dark); the controlled state is amber.
@@ -112,6 +113,12 @@ impl Tray {
         self.pause.set_text(if paused { "Resume" } else { "Pause" });
         self.disconnect.set_enabled(connected);
         self.pair.set_enabled(can_pair);
+        match update_available {
+            Some(ver) => self
+                .check_update
+                .set_text(format!("Update Available (v{ver})…")),
+            None => self.check_update.set_text("Check for Updates…"),
+        }
     }
 
     /// Drain pending menu clicks.

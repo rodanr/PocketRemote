@@ -328,8 +328,12 @@ impl App {
         let look = self.look();
         let (paused, connected) = (self.paused || self.untrusted.is_some(), self.connected);
         let can_pair = matches!(self.phase, Phase::Running(_)) && self.untrusted.is_none();
+        let update_available = match &self.update {
+            UpdateState::Available(info) => Some(info.version.as_str()),
+            _ => None,
+        };
         if let Some(tray) = &mut self.tray {
-            tray.update(look, &status, paused, connected, can_pair);
+            tray.update(look, &status, paused, connected, can_pair, update_available);
         }
     }
 }
@@ -577,7 +581,9 @@ fn update(app: &mut App, msg: Msg) -> Task<Msg> {
             Err(_) => app.notice = Some("Could not change the launch-at-login setting.".into()),
         },
         Msg::CheckUpdate { silent } => {
-            if matches!(app.update, UpdateState::Checking | UpdateState::Updating(_)) {
+            if matches!(app.update, UpdateState::Checking | UpdateState::Updating(_))
+                || (!silent && matches!(app.update, UpdateState::Available(_)))
+            {
                 return if silent {
                     Task::none()
                 } else {
