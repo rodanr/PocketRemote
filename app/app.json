@@ -24,10 +24,11 @@
       "favicon": "./assets/favicon.png"
     },
     "scheme": "pocketremote",
-    "backgroundColor": "#09090B",
+    "backgroundColor": "#121215",
     "plugins": [
       "expo-secure-store",
       "expo-font",
+      "./plugins/withDarkSplash",
       [
         "expo-build-properties",
         {

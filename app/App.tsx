@@ -2,13 +2,13 @@ import { Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, useFonts } 
 import { StatusBar } from 'expo-status-bar';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Keyboard, Pressable, StyleSheet, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import pkg from './package.json';
 import { type Keypair } from './src/noise';
 import { secureRng } from './src/rng';
 import { clearPairing, loadOrCreatePhoneKeys, loadPairing, loadSettings, saveSettings, type Pairing } from './src/storage';
-import { radius, space, TARGET, ThemeProvider, useTheme } from './src/theme';
+import { darkPalette, lightPalette, radius, space, TARGET, ThemeProvider, useTheme } from './src/theme';
 import { DEFAULT_SETTINGS, type AppSettings } from './src/trackpad/pointer';
 import { checkForUpdate } from './src/updates';
 import { useRemote } from './src/useRemote';
@@ -174,6 +174,7 @@ function BootError({ onRetry }: { onRetry: () => void }) {
 }
 
 function Shell({
+  fontsReady,
   boot,
   bootFailed,
   onRetryBoot,
@@ -181,6 +182,7 @@ function Shell({
   onChangeSettings,
   onForget,
 }: {
+  fontsReady: boolean;
   boot: Boot | null;
   bootFailed: boolean;
   onRetryBoot: () => void;
@@ -190,7 +192,13 @@ function Shell({
 }) {
   const c = useTheme();
   if (bootFailed) return <BootError onRetry={onRetryBoot} />;
-  if (!boot) return <View style={[s.root, { backgroundColor: c.ground }]} />;
+  if (!fontsReady || !boot) {
+    return (
+      <View style={[s.root, { backgroundColor: c.ground }]}>
+        <StatusBar style={c.dark ? 'light' : 'dark'} />
+      </View>
+    );
+  }
   if (boot.pairing) {
     return (
       <Remote
@@ -252,22 +260,24 @@ export default function App() {
     setBoot((b) => (b ? { ...b, pairing } : b));
   }, []);
 
+  const systemScheme = useColorScheme();
+  const rootGround = systemScheme === 'light' ? lightPalette.ground : darkPalette.ground;
+
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ backgroundColor: rootGround }}>
       <ThemeProvider preference={boot?.settings.theme ?? DEFAULT_SETTINGS.theme}>
-        {fontsReady ? (
-          <Shell
-            boot={boot}
-            bootFailed={bootFailed}
-            onRetryBoot={() => {
-              setBootFailed(false);
-              setBootSeq((n) => n + 1);
-            }}
-            onPaired={onPaired}
-            onChangeSettings={changeSettings}
-            onForget={forget}
-          />
-        ) : null}
+        <Shell
+          fontsReady={fontsReady}
+          boot={boot}
+          bootFailed={bootFailed}
+          onRetryBoot={() => {
+            setBootFailed(false);
+            setBootSeq((n) => n + 1);
+          }}
+          onPaired={onPaired}
+          onChangeSettings={changeSettings}
+          onForget={forget}
+        />
       </ThemeProvider>
     </SafeAreaProvider>
   );
