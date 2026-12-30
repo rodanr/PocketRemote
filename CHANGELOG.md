@@ -4,6 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Releases follow semanti
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-30
+
+### Fixed
+- **Mac:** clicking **Open System Settings** on the Accessibility screen now automatically clears stale ad-hoc Accessibility entries (`tccutil`) and registers the new binary so reinstalling or updating only requires flipping one toggle ON.
+- **Android:** matched the native splash screen (`values` / `values-night`) and boot screen backgrounds to the Light (`#F5F5F7`) and Dark (`#121215`) grounds, eliminating the white flash when launching in dark mode.
+
+### Changed
+- **Mac:** the menu-bar tray now displays `Update Available (vX.Y.Z)…` when a newer release is detected, opening the Control Panel directly to the Update / Download button.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added

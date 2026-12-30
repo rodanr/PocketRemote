@@ -28,7 +28,7 @@ item named `pocketremote` stays until you delete them in Keychain Access).
 ### First start
 
 4. Start it. A menu-bar icon appears and the Control Panel opens.
-5. **Accessibility:** follow the panel's three steps (System Settings, Privacy & Security, Accessibility, switch PocketRemote on). Re-grant it after updating, because unsigned apps can lose the grant.
+5. **Accessibility:** click **Open System Settings** in the Control Panel and switch Pocket Remote on under Privacy & Security → Accessibility. After updating or reinstalling, macOS asks for this once (because unsigned apps change signature); clicking **Open System Settings** clears the stale entry automatically so you only need to toggle it back on.
 6. **Keychain:** macOS asks whether PocketRemote may use its own keychain items (`pocketremote`). Enter your Mac password and choose **Always Allow**. It only ever reads the one item it created (`state_v1`). Because the app is ad-hoc signed, macOS treats every new version as a different app, so expect this one prompt again after each update.
 7. **Network:** on a network it has not seen, PocketRemote stays paused until you press **Allow this network**.
 
