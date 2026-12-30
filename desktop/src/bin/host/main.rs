@@ -552,12 +552,25 @@ fn update(app: &mut App, msg: Msg) -> Task<Msg> {
             }
         }
         Msg::OpenAccessibility => {
-            // Opens the Privacy > Accessibility pane. The engine re-checks every 2 seconds.
-            let _ = std::process::Command::new("open")
-                .arg(
-                    "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-                )
-                .spawn();
+            // Clear any stale ad-hoc Accessibility entry (from an older install/update), ask macOS
+            // to register this binary, and open Privacy & Security > Accessibility. The engine
+            // re-checks every 2 seconds.
+            std::thread::spawn(|| {
+                #[cfg(target_os = "macos")]
+                {
+                    if notify_mac::in_bundle() {
+                        let _ = std::process::Command::new("/usr/bin/tccutil")
+                            .args(["reset", "Accessibility", "com.pocketremote.host"])
+                            .status();
+                    }
+                    pocketremote::input::enigo_backend::prompt_accessibility();
+                }
+                let _ = std::process::Command::new("open")
+                    .arg(
+                        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+                    )
+                    .spawn();
+            });
         }
         Msg::ToggleLogin => match login::set(!app.at_login) {
             Ok(()) => app.at_login = login::enabled(),
@@ -955,11 +968,11 @@ fn view(app: &App, _: window::Id) -> Element<'_, Msg> {
             column![
                 heading(p, "Allow control of this computer"),
                 column![
-                    body(p, "1.  Open System Settings below."),
-                    body(p, "2.  Go to Privacy & Security, then Accessibility."),
+                    body(p, "1.  Click Open System Settings below."),
+                    body(p, "2.  Switch on Pocket Remote in Accessibility."),
                     body(
                         p,
-                        "3.  Switch on Pocket Remote (or the app you started it from)."
+                        "If it's already switched on after an update, remove it with − and add it again."
                     ),
                 ]
                 .spacing(4),
@@ -969,7 +982,10 @@ fn view(app: &App, _: window::Id) -> Element<'_, Msg> {
                     Kind::Lead,
                     Msg::OpenAccessibility
                 )]),
-                body(p, "This page updates once it's on."),
+                body(
+                    p,
+                    "After an update or reinstall, macOS asks for this once. This page updates automatically."
+                ),
             ]
             .spacing(16),
         ),

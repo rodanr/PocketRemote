@@ -29,6 +29,16 @@ impl EnigoBackend {
     }
 }
 
+/// Ask macOS to register this app in Privacy & Security > Accessibility (triggers the OS prompt).
+#[cfg(target_os = "macos")]
+pub fn prompt_accessibility() {
+    let settings = Settings {
+        open_prompt_to_get_permissions: true,
+        ..Settings::default()
+    };
+    let _ = Enigo::new(&settings);
+}
+
 fn btn(b: MouseButton) -> Button {
     match b {
         MouseButton::Left => Button::Left,
